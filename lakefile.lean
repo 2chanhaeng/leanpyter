@@ -72,3 +72,7 @@ lean_exe tests where
 /-- Echo server used by the Python protocol tests of the ZeroMQ bindings. -/
 lean_exe «zmq-echo» where
   root := `Tests.ZmqEcho
+
+/-- Signed message echo server used by the Python protocol tests. -/
+lean_exe «wire-echo» where
+  root := `Tests.WireEcho
