@@ -134,7 +134,7 @@ def runCode (k : Context) (msg : Message) (silent : Bool) (snapshot? : Option Na
   let task ← IO.asTask (prio := .dedicated) <|
     runCell code engine.current engine.options (cancelTk? := some tk) (onCommand := publish)
   let result ← try awaitCell k msg silent tk task finally k.currentCancel.set none
-  k.engine.modify (·.commit snapshot? result.state)
+  k.engine.modify fun s => (s.commit snapshot? result.state).recordInput code result.base
   let errors := errorLines (← result.messages.mapM renderMessage)
   if result.cancelled then
     return some (interruptedName, interruptedText, errors.push interruptedText)

@@ -29,6 +29,14 @@ structure State where
   snapshots : Array Snapshot := #[]
   /-- Options applied to fresh environments. -/
   options : Options := {}
+  /--
+  Recently executed cells and the state each ran on, newest last, so
+  inspection can re-elaborate a cell without clashing with its own
+  definitions.
+  -/
+  inputs : Array (String × Command.State) := #[]
+  /-- An `Init`-only state for inspection before any cell has run. -/
+  initState? : Option Command.State := none
 
 /--
 Makes the state after an execution current.  Executions stored in history
@@ -42,11 +50,27 @@ def State.commit (s : State) (snapshot? : Option Nat) (st : Command.State) : Sta
   { s with current := some st
            snapshots := snapshots.extract (snapshots.size - maxSnapshots) snapshots.size }
 
+/--
+Remembers the state a cell's commands ran on (after its imports), keeping
+the newest `maxSnapshots`.
+-/
+def State.recordInput (s : State) (code : String) (base : Command.State) : State :=
+  let inputs := (s.inputs.filter (·.1 != code)).push (code, base)
+  { s with inputs := inputs.extract (inputs.size - maxSnapshots) inputs.size }
+
+/--
+The state to inspect a cell on: the state its last execution ran on, or
+else the current state.
+-/
+def State.inspectionBase? (s : State) (code : String) : Option Command.State :=
+  (s.inputs.findRev? (·.1 == code)).map (·.2) <|> s.current
+
 /-- The snapshot left by an execution, if stored. -/
 def State.snapshot? (s : State) (executionCount : Nat) : Option Command.State :=
   (s.snapshots.findRev? (·.executionCount == executionCount)).map (·.state)
 
 /-- Drops the current environment and the snapshots, freeing their memory. -/
-def State.reset (s : State) : State := { s with current := none, snapshots := #[] }
+def State.reset (s : State) : State :=
+  { s with current := none, snapshots := #[], inputs := #[] }
 
 end Leanpyter.Engine

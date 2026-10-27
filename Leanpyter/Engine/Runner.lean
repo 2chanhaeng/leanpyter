@@ -31,6 +31,8 @@ structure CommandResult where
 structure CellResult where
   /-- The state to carry into the next cell. -/
   state : Command.State
+  /-- The state the cell's commands started from, after its imports. -/
+  base : Command.State
   inputCtx : Parser.InputContext
   /-- Messages from the header (imports), if the cell had one. -/
   headerMessages : Array Message
@@ -99,10 +101,13 @@ def elabCommand (ictx : Parser.InputContext) (st : Command.State) (stx : Syntax)
 /--
 Parses and elaborates commands until the end of input or cancellation.
 `onCommand` is called after each command so output can be streamed.
+`transform` may rewrite a parsed command or drop it (`none`), and parsing
+stops before any command that starts after `untilPos?`.
 -/
 partial def processCommands (ictx : Parser.InputContext) (ps : Parser.ModuleParserState)
     (st : Command.State) (cancelTk? : Option IO.CancelToken)
-    (onCommand : CommandResult → IO Unit) (acc : Array CommandResult := #[]) :
+    (onCommand : CommandResult → IO Unit) (acc : Array CommandResult := #[])
+    (transform : Syntax → Option Syntax := some) (untilPos? : Option String.Pos.Raw := none) :
     IO (Command.State × Array CommandResult × Bool) := do
   if ← isCancelled cancelTk? then return (st, acc, true)
   let scope := st.scopes.head!
@@ -116,14 +121,18 @@ partial def processCommands (ictx : Parser.InputContext) (ps : Parser.ModulePars
     let r : CommandResult := { stx, messages := parseMessages.toArray, infoTree? := none }
     onCommand r
     return (st, acc.push r, false)
+  if untilPos?.any (stx.getPos?.getD pos > ·) then return (st, acc, false)
   -- `#exit` and a misplaced `import` end the input after being elaborated,
   -- which reports the latter as an error.
   let terminal := Parser.isTerminalCommand stx
-  let (st', r) ← elabCommand ictx st stx pos cancelTk?
-  let r := { r with messages := parseMessages.toArray ++ r.messages }
+  let some stx' := transform stx
+    | if terminal then return (st, acc, false)
+      else processCommands ictx ps' st cancelTk? onCommand acc transform untilPos?
+  let (st', r) ← elabCommand ictx st stx' pos cancelTk?
+  let r := { r with stx, messages := parseMessages.toArray ++ r.messages }
   onCommand r
   if terminal then return (st', acc.push r, false)
-  processCommands ictx ps' st' cancelTk? onCommand (acc.push r)
+  processCommands ictx ps' st' cancelTk? onCommand (acc.push r) transform untilPos?
 
 /-- Whether a parsed header imports anything (or declares a module). -/
 def headerIsEmpty (header : TSyntax ``Parser.Module.header) : Bool :=
@@ -172,9 +181,66 @@ def runCell (input : String) (prev? : Option Command.State) (opts : Options := {
     let state ← match prev? with
       | some st => pure st
       | none => initOnlyState opts
-    return { state, inputCtx := ictx, headerMessages := headerMessages.toArray
+    return { state, base := state, inputCtx := ictx, headerMessages := headerMessages.toArray
              commands := #[], cancelled := false }
   let (state, commands, cancelled) ← processCommands ictx ps st cancelTk? onCommand
-  return { state, inputCtx := ictx, headerMessages := headerMessages.toArray, commands, cancelled }
+  return { state, base := st, inputCtx := ictx, headerMessages := headerMessages.toArray
+           commands, cancelled }
+
+end Leanpyter.Engine
+
+namespace Leanpyter.Engine
+
+open Lean Elab
+
+/--
+Macros installed before speculative elaboration.  Macros take precedence
+over elaborators, so they also catch `#eval` nested in `set_option ... in`,
+`open ... in`, or `#guard_msgs in`, and `#eval` produced by user macros.
+-/
+def speculationPreamble : String := "
+macro_rules | `(#eval $e) => `(#check $e)
+macro_rules | `(#eval! $e) => `(#check $e)
+macro_rules | `(run_cmd $_) => `(#check ())
+macro_rules | `(run_elab $_) => `(#check ())
+macro_rules | `(run_meta $_) => `(#check ())
+macro_rules | `(tactic| run_tac $_) => `(tactic| skip)
+"
+
+/-- Commands with side effects that speculative elaboration skips. -/
+def effectfulCommands : List SyntaxNodeKind :=
+  [``Parser.Command.exit, ``Lean.runCmd, ``Lean.runElab, ``Lean.runMeta]
+
+/--
+Rewrites a top-level command for speculative elaboration: `#eval e`
+becomes `#check e`, so its term is elaborated without running it, and
+commands with side effects are dropped.  Nested occurrences are handled
+by `speculationPreamble`.
+-/
+def speculativeCommand (stx : Syntax) : Option Syntax :=
+  let kind := stx.getKind
+  if kind == ``Parser.Command.eval || kind == ``Parser.Command.evalBang then
+    some <| Syntax.node .none ``Parser.Command.check
+      #[Syntax.atom stx[0].getHeadInfo "#check", stx[1]]
+  else if effectfulCommands.contains kind then none
+  else some stx
+
+/--
+Elaborates a cell without committing anything, for hover and completion.
+`base` should be the state the cell's commands run on: the one they started
+from in its last execution if it was executed, so its definitions do not
+clash with themselves.  Imports are skipped, side effects are suppressed (user-defined
+elaborators still run, as in the editor), and elaboration stops after the
+command at `untilPos` or when `cancelTk?` is set.
+-/
+def speculate (input : String) (base : Command.State) (untilPos : String.Pos.Raw)
+    (cancelTk? : Option IO.CancelToken := none) (opts : Options := {}) : IO CellResult := do
+  let prepared ← runCell speculationPreamble (some base) opts
+  let ictx := Parser.mkInputContext input "<cell>"
+  let (_, ps, _) ← Parser.parseHeader ictx
+  let (state, commands, cancelled) ← processCommands ictx ps prepared.state cancelTk?
+    (fun _ => pure ()) (transform := speculativeCommand) (untilPos? := some untilPos)
+  return { state, base := prepared.state, inputCtx := ictx, headerMessages := #[], commands
+           cancelled }
 
 end Leanpyter.Engine

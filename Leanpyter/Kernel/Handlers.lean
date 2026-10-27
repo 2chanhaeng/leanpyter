@@ -70,22 +70,6 @@ def commInfo : Handler := fun _ _ =>
 def history : Handler := fun _ _ =>
   return okReply "history_reply" [("history", Json.arr #[])]
 
-/-- Answers `is_complete_request` until a Lean-aware check exists. -/
-def isComplete : Handler := fun _ _ =>
-  return some { msgType := "is_complete_reply", content := Json.mkObj [("status", "unknown")] }
-
-/-- Answers `complete_request` with no matches. -/
-def complete : Handler := fun _ msg => do
-  let cursor : Nat := contentD msg "cursor_pos" 0
-  return okReply "complete_reply" [
-    ("matches", Json.arr #[]), ("cursor_start", cursor), ("cursor_end", cursor),
-    ("metadata", Json.mkObj [])]
-
-/-- Answers `inspect_request` with nothing found. -/
-def inspect : Handler := fun _ _ =>
-  return okReply "inspect_reply" [
-    ("found", false), ("data", Json.mkObj []), ("metadata", Json.mkObj [])]
-
 /-- Increments the execution counter when the request is stored in history. -/
 def nextExecutionCount (k : Context) (msg : Message) : IO Nat := do
   let silent := contentD msg "silent" false

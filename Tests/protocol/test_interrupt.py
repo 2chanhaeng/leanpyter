@@ -96,3 +96,26 @@ def test_uninterruptible_eval_warns_and_shuts_down(
     assert km.provisioner is not None
     assert km.provisioner.process is not None
     assert km.provisioner.process.returncode == 0
+
+
+def test_speculation_ignoring_cancellation_is_abandoned(
+    kernel: tuple[KernelManager, BlockingKernelClient],
+) -> None:
+    _, kc = kernel
+    reply = kc.execute_interactive(
+        "import Lean\nopen Lean Elab Term in\n"
+        'elab "spin!" : term => do\n  repeat\n    pure ()\n  return mkConst ``Nat.zero',
+        timeout=TIMEOUT_S,
+    )
+    assert reply["content"]["status"] == "ok"
+    started = time.monotonic()
+    inspected = kc.inspect("#check spin!", 8, reply=True, timeout=TIMEOUT_S)
+    assert inspected["content"]["found"] is False
+    assert time.monotonic() - started < 10.0
+    # The abandoned speculation still spins, so the next one is not started.
+    started = time.monotonic()
+    inspected = kc.inspect("#check spin!", 8, reply=True, timeout=TIMEOUT_S)
+    assert inspected["content"]["found"] is False
+    assert time.monotonic() - started < 1.0
+    info = kc.kernel_info(reply=True, timeout=TIMEOUT_S)
+    assert info["content"]["status"] == "ok"

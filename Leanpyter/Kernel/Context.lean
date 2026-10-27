@@ -44,6 +44,12 @@ structure Context where
   engine : IO.Ref Engine.State
   /-- Startup notices shown on stderr by the next execution. -/
   notices : IO.Ref (Array String)
+  /--
+  Speculation (inspection or completion) the shell thread gave up on while it
+  kept running.  No new speculation starts until it ends, so code that ignores
+  cancellation occupies at most one thread.
+  -/
+  abandonedSpeculation : IO.Ref (Option (Task Unit))
 
 /-- Whether a shutdown has been requested. -/
 def Context.shuttingDown (k : Context) : IO Bool :=

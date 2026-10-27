@@ -92,7 +92,8 @@ def run (connectionFile : System.FilePath) : IO Unit := do
     currentCancel := ← IO.mkRef none
     digests := ← Std.Mutex.new {}
     engine := ← IO.mkRef {}
-    notices := ← IO.mkRef notice?.toArray }
+    notices := ← IO.mkRef notice?.toArray
+    abandonedSpeculation := ← IO.mkRef none }
   k.publishStatus none "starting"
   let hbTask ← spawnOwning k heartbeat (serveHeartbeat k heartbeat parent?)
   let controlTask ← spawnOwning k control (serveChannel k "control" controlHandlers control)

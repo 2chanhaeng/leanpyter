@@ -1,3 +1,4 @@
+import Leanpyter.Kernel.Editing
 import Leanpyter.Kernel.Execute
 
 /-!

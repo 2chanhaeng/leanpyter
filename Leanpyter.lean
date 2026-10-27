@@ -1,12 +1,17 @@
 import Leanpyter.Crypto.Hex
 import Leanpyter.Crypto.Hmac
 import Leanpyter.Crypto.Sha256
+import Leanpyter.Engine.Completion
+import Leanpyter.Engine.Cursor
+import Leanpyter.Engine.Inspect
+import Leanpyter.Engine.IsComplete
 import Leanpyter.Engine.Magic
 import Leanpyter.Engine.Output
 import Leanpyter.Engine.Project
 import Leanpyter.Engine.Runner
 import Leanpyter.Engine.State
 import Leanpyter.Kernel.Dispatch
+import Leanpyter.Kernel.Editing
 import Leanpyter.Kernel.Execute
 import Leanpyter.Kernel.Main
 import Leanpyter.Kernel.Spec
