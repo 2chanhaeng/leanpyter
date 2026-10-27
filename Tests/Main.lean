@@ -1,8 +1,5 @@
-import Leanpyter
+import Tests.Harness
+import Tests.Zmq
 
-def main : IO UInt32 := do
-  if Leanpyter.version.isEmpty then
-    IO.eprintln "version must not be empty"
-    return 1
-  IO.println "all tests passed"
-  return 0
+def main : IO UInt32 :=
+  Tests.runSuites #[Tests.Zmq.suite]

@@ -25,6 +25,11 @@ run = "lake build"
 description = "Run the Lean unit tests"
 run = "lake test"
 
+[tasks."test:protocol"]
+description = "Run the Python protocol tests against the built executables"
+depends = ["build"]
+run = ["lake build zmq-echo", "pytest"]
+
 [tasks.clean]
 description = "Remove build artifacts and the Python virtual environment"
 run = ["lake clean", "rm -rf .venv"]
