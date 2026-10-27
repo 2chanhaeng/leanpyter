@@ -1,0 +1,73 @@
+import Std.Sync.Mutex
+import Leanpyter.Kernel.Log
+import Leanpyter.Kernel.Replay
+import Leanpyter.Protocol.Connection
+import Leanpyter.Protocol.Message
+import Leanpyter.Zmq
+
+/-!
+# Kernel context
+
+State shared by the shell, control, and heartbeat threads.  The IOPub socket
+is guarded by a mutex because several threads publish on it; every other
+socket is owned by a single thread.
+-/
+
+namespace Leanpyter.Kernel
+
+open Lean (Json)
+open Leanpyter.Protocol
+
+/-- What the frontend asked for when it requested a shutdown. -/
+inductive ShutdownRequest where
+  | stop
+  | restart
+  deriving BEq, Repr
+
+/-- State shared between the kernel threads. -/
+structure Context where
+  session : Session
+  connection : ConnectionInfo
+  zmq : Zmq.Context
+  iopub : Std.Mutex Zmq.Socket
+  /-- Set once a shutdown has been requested; the loops then wind down. -/
+  shutdown : IO.Ref (Option ShutdownRequest)
+  /-- Number of executions stored in history so far. -/
+  executionCount : IO.Ref Nat
+  /-- Cancellation token of the cell currently running, if any. -/
+  currentCancel : IO.Ref (Option IO.CancelToken)
+  /-- Signatures of recent requests on any channel, to reject replays. -/
+  digests : Std.Mutex DigestHistory
+
+/-- Whether a shutdown has been requested. -/
+def Context.shuttingDown (k : Context) : IO Bool :=
+  Option.isSome <$> k.shutdown.get
+
+/-- Records a shutdown request. -/
+def Context.requestShutdown (k : Context) (req : ShutdownRequest) : IO Unit :=
+  k.shutdown.set (some req)
+
+/-- Publishes a message on IOPub on behalf of `parent`. -/
+def Context.publish (k : Context) (parent : Option Message) (msgType : String)
+    (content : Json) : IO Unit := do
+  let frames := k.session.encode (← k.session.broadcast parent msgType content)
+  k.iopub.atomically do (← get).sendMultipart frames
+
+/-- Publishes an IOPub `status` message. -/
+def Context.publishStatus (k : Context) (parent : Option Message) (state : String) :
+    IO Unit :=
+  k.publish parent "status" (Json.mkObj [("execution_state", state)])
+
+/-- Runs `act` between `busy` and `idle` status messages for `parent`. -/
+def Context.whileBusy (k : Context) (parent : Message) (act : IO α) : IO α := do
+  k.publishStatus parent "busy"
+  try act finally k.publishStatus parent "idle"
+
+/-- Records a request's signature; `false` means it is a replay. -/
+def Context.recordSignature (k : Context) (msg : Message) : IO Bool :=
+  k.digests.atomically do
+    let (fresh, h) := (← get).record msg.signature
+    set h
+    return fresh
+
+end Leanpyter.Kernel

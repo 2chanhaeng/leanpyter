@@ -7,3 +7,6 @@ import Leanpyter.Protocol.Connection
 import Leanpyter.Protocol.Message
 import Leanpyter.Protocol.Time
 import Leanpyter.Protocol.Uuid
+import Leanpyter.Kernel.Main
+import Leanpyter.Process
+import Leanpyter.Kernel.Spec

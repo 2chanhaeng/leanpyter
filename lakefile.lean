@@ -42,20 +42,20 @@ package leanpyter where
   license := "MIT"
   moreLinkArgs := #[zmqLibrary.toString]
 
-/-- Object file of the C shim between Lean and libzmq. -/
-target zmq_shim.o pkg : FilePath := do
-  let oFile := pkg.buildDir / "ffi" / "zmq_shim.o"
-  let srcJob ← inputTextFile <| pkg.dir / "ffi" / "zmq_shim.c"
+/-- Compiles one C file of `ffi/` into an object file. -/
+def ffiObject (pkg : Package) (name : String) : FetchM (Job FilePath) := do
+  let oFile := pkg.buildDir / "ffi" / s!"{name}.o"
+  let srcJob ← inputTextFile <| pkg.dir / "ffi" / s!"{name}.c"
   let includes := #["-I", (← getLeanIncludeDir).toString, "-I", zmqIncludeDir.toString]
   buildO oFile srcJob includes #["-fPIC", "-O2", "-Wall"] "cc" getLeanTrace
 
-/-- Static library linked into every binary that uses `Leanpyter.Zmq`. -/
-target libzmqshim pkg : FilePath := do
-  let o ← zmq_shim.o.fetch
-  buildStaticLib (pkg.staticLibDir / nameToStaticLib "zmqshim") #[o]
+/-- Static library of the C code in `ffi/`, linked into every binary. -/
+target libleanpyterffi pkg : FilePath := do
+  let objs ← #["zmq_shim", "process"].mapM (ffiObject pkg)
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "leanpyterffi") objs
 
 lean_lib Leanpyter where
-  moreLinkObjs := #[libzmqshim]
+  moreLinkObjs := #[libleanpyterffi]
 
 @[default_target]
 lean_exe leanpyter where
