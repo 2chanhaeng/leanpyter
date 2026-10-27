@@ -75,9 +75,53 @@ def applyMagic (k : Context) : Magic → IO (Except String String)
       k.engine.modify fun s => { s with current := some st }
       return .ok s!"continuing from the environment of execution {n}\n"
 
+/-- How often the shell thread checks on a running cell, in milliseconds. -/
+def cellPollMs : UInt32 := 20
+
+/-- How long a cell may ignore an interrupt before the user is told. -/
+def interruptGraceMs : Nat := 3000
+
+/-- Shown when a cell keeps running after an interrupt. -/
+def unresponsiveNotice : String :=
+  "leanpyter: the running code does not respond to the interrupt. Imports " ++
+  "finish before the cell stops; compiled `#eval` code (e.g. a non-terminating " ++
+  "`partial def`) cannot be interrupted at all, so restart the kernel to stop it.\n"
+
+/-- How long a shutdown waits for a cancelled cell before abandoning it. -/
+def shutdownGraceMs : Nat := 1000
+
+/-- Waits until a task finishes or `timeoutMs` passes. -/
+partial def waitFor (task : Task α) (timeoutMs : Nat) (start : Nat) : IO Unit := do
+  if (← IO.hasFinished task) || (← IO.monoMsNow) - start ≥ timeoutMs then return
+  IO.sleep cellPollMs
+  waitFor task timeoutMs start
+
 /--
-Elaborates Lean code with a fresh cancellation token registered for
-`interrupt_request`.  Returns the error to report, if any.
+Waits for a cell running on another thread.  While waiting, the shell
+thread warns once if an interrupt is ignored, and gives up when the kernel
+shuts down: an uninterruptible cell must not keep the process alive.
+-/
+partial def awaitCell (k : Context) (msg : Message) (silent : Bool) (tk : IO.CancelToken)
+    (task : Task (Except IO.Error CellResult)) (interruptedAt : Option Nat := none)
+    (warned : Bool := false) : IO CellResult := do
+  if ← IO.hasFinished task then
+    return ← IO.ofExcept task.get
+  if ← k.shuttingDown then
+    tk.set
+    waitFor task shutdownGraceMs (← IO.monoMsNow)
+    throw <| IO.userError "the kernel is shutting down"
+  IO.sleep cellPollMs
+  let now ← IO.monoMsNow
+  let interruptedAt ← match interruptedAt with
+    | some t => pure (some t)
+    | none => do pure (if ← tk.isSet then some now else none)
+  let overdue := interruptedAt.any (now - · ≥ interruptGraceMs)
+  if overdue && !warned && !silent then publishOutputs k msg #[.stderr unresponsiveNotice]
+  awaitCell k msg silent tk task interruptedAt (warned || overdue)
+
+/--
+Elaborates Lean code on a dedicated thread with a fresh cancellation token
+registered for `interrupt_request`.  Returns the error to report, if any.
 -/
 def runCode (k : Context) (msg : Message) (silent : Bool) (snapshot? : Option Nat)
     (code : String) :
@@ -87,9 +131,9 @@ def runCode (k : Context) (msg : Message) (silent : Bool) (snapshot? : Option Na
   let engine ← k.engine.get
   let publish (r : CommandResult) : IO Unit := do
     unless silent do publishOutputs k msg (← r.messages.mapM renderMessage)
-  let result ← try
-      runCell code engine.current engine.options (cancelTk? := some tk) (onCommand := publish)
-    finally k.currentCancel.set none
+  let task ← IO.asTask (prio := .dedicated) <|
+    runCell code engine.current engine.options (cancelTk? := some tk) (onCommand := publish)
+  let result ← try awaitCell k msg silent tk task finally k.currentCancel.set none
   k.engine.modify (·.commit snapshot? result.state)
   let errors := errorLines (← result.messages.mapM renderMessage)
   if result.cancelled then

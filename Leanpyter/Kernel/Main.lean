@@ -86,7 +86,7 @@ def run (connectionFile : System.FilePath) : IO Unit := do
     session := ← Session.new info.key
     connection := info
     zmq
-    iopub := ← Std.Mutex.new iopub
+    iopub := ← Std.Mutex.new (some iopub)
     shutdown := ← IO.mkRef none
     executionCount := ← IO.mkRef 0
     currentCancel := ← IO.mkRef none
@@ -102,7 +102,8 @@ def run (connectionFile : System.FilePath) : IO Unit := do
     k.requestShutdown .stop
     for t in [hbTask, controlTask] do
       if let .error e ← IO.wait t then log s!"thread failed: {e}"
-    for s in [shell, stdin, iopub] do s.close
+    for s in [shell, stdin] do s.close
+    k.closeIopub
     zmq.term
 
 end Leanpyter.Kernel

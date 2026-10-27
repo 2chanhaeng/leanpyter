@@ -69,6 +69,14 @@ def snapshotChecks : IO (Array String) := do
     ++ checkEq "oldest dropped" (s.snapshots[0]?.map (·.executionCount)) (some 5)
     ++ checkEq "reset" s.reset.snapshots.size 0
 
+/-- Options, namespaces, and `open`s persist across cells. -/
+def scopeChecks : IO (Array String) := do
+  let rs ← runCells [
+    "set_option pp.all true", "#check (1 : Nat)",
+    "set_option pp.all false\nnamespace Foo\ndef y := 2", "end Foo\nopen Foo", "#check y"]
+  return checkEq "set_option persists" rs[1]! #[.stdout "@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)) : Nat\n"]
+    ++ checkEq "namespace and open persist" rs[4]! #[.stdout "Foo.y : Nat\n"]
+
 /-- A cell starting with `import` gets a fresh environment. -/
 def importChecks : IO (Array String) := do
   let rs ← runCells ["def x := 1", "import Lean\n#check Lean.Expr", "#check x"]
@@ -160,8 +168,8 @@ def suite : Suite where
   name := "engine"
   run := do
     discard initSearchPath
-    return (← cellChecks) ++ (← robustnessChecks) ++ (← snapshotChecks)
-      ++ (← importChecks) ++ (← cancelChecks) ++ magicChecks ++ coalesceChecks
-      ++ (← projectChecks)
+    return (← cellChecks) ++ (← robustnessChecks) ++ (← snapshotChecks) ++ (← scopeChecks)
+      ++ (← importChecks) ++ (← cancelChecks) ++ magicChecks
+      ++ coalesceChecks ++ (← projectChecks)
 
 end Tests.Engine

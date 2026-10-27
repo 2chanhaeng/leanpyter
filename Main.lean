@@ -15,10 +15,12 @@ def main (args : List String) : IO UInt32 := do
   | ["--write-kernelspec", dir, "--project", project] =>
     Kernel.writeKernelspec dir (some project); return 0
   | ["-f", file] | [file] =>
+    -- Exit explicitly: returning from `main` would wait for every task,
+    -- including a cell stuck in uninterruptible compiled code.
     try
       Kernel.run file
-      return 0
+      IO.Process.exit 0
     catch e =>
       Kernel.log s!"fatal: {e}"
-      return 1
+      IO.Process.exit 1
   | _ => IO.eprintln usage; return 2

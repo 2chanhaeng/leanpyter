@@ -30,7 +30,8 @@ structure Context where
   session : Session
   connection : ConnectionInfo
   zmq : Zmq.Context
-  iopub : Std.Mutex Zmq.Socket
+  /-- `none` once closed: a cell thread abandoned at shutdown may still publish. -/
+  iopub : Std.Mutex (Option Zmq.Socket)
   /-- Set once a shutdown has been requested; the loops then wind down. -/
   shutdown : IO.Ref (Option ShutdownRequest)
   /-- Number of executions stored in history so far. -/
@@ -56,7 +57,14 @@ def Context.requestShutdown (k : Context) (req : ShutdownRequest) : IO Unit :=
 def Context.publish (k : Context) (parent : Option Message) (msgType : String)
     (content : Json) : IO Unit := do
   let frames := k.session.encode (← k.session.broadcast parent msgType content)
-  k.iopub.atomically do (← get).sendMultipart frames
+  k.iopub.atomically do
+    if let some sock ← get then sock.sendMultipart frames
+
+/-- Closes the IOPub socket; later publications are dropped. -/
+def Context.closeIopub (k : Context) : IO Unit :=
+  k.iopub.atomically do
+    if let some sock ← get then sock.close
+    set (none : Option Zmq.Socket)
 
 /-- Publishes an IOPub `status` message. -/
 def Context.publishStatus (k : Context) (parent : Option Message) (state : String) :
