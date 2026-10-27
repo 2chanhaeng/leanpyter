@@ -1,0 +1,154 @@
+# leanpyter
+
+leanpyter is a [Jupyter] kernel for [Lean 4], written in Lean 4. A single
+executable speaks the Jupyter messaging protocol over ZeroMQ and elaborates
+notebook cells in-process, so there is no Python wrapper and no separate
+REPL process.
+
+- Cells are elaborated one after another; definitions, `open`s, namespaces,
+  and `set_option`s carry over to later cells.
+- `#eval`, `#check`, and other information messages appear as output,
+  warnings on stderr, and errors as Jupyter errors with `line:column`
+  positions relative to the cell.
+- Modules of the surrounding [Lake] project, such as [Mathlib], can be
+  imported.
+- Tab completion, Shift+Tab hover with tactic goals, console multi-line
+  input, and interrupts are supported.
+
+[Jupyter]: https://jupyter.org/
+[Lean 4]: https://lean-lang.org/
+[Lake]: https://lean-lang.org/doc/reference/latest/Build-Tools-and-Distribution/Lake/
+[Mathlib]: https://github.com/leanprover-community/mathlib4
+
+## Requirements
+
+- macOS or Linux. Windows is not supported.
+- [mise], which installs every other tool the project uses (elan, Python,
+  uv, linters, and the formatter) at the versions pinned in _mise.toml_.
+- libzmq from the system package manager:
+  - macOS: `brew install zeromq`
+  - Debian/Ubuntu: `sudo apt-get install libzmq3-dev`
+
+[mise]: https://mise.jdx.dev/
+
+## Installation
+
+```sh
+mise install            # elan, Python, uv, linters, oxfmt
+mise run setup          # Lean toolchain and Python dependencies
+mise run install-kernel # build and register the "leanpyter" kernelspec
+mise run notebook       # start JupyterLab
+```
+
+Then choose the “Lean 4” kernel in JupyterLab.
+
+`install-kernel` copies the kernel executable into the kernelspec
+directory under `jupyter --data-dir`, so the installed kernel keeps working
+after `mise run clean` or moving the checkout. Run it again after
+updating leanpyter, and remove the kernel with
+`jupyter kernelspec uninstall leanpyter`.
+
+The kernel is built with the Lean version in _lean-toolchain_. The kernel
+records that toolchain in its kernelspec, so Jupyter can start it without
+the mise environment; the toolchain must stay installed in elan.
+
+If libzmq lives somewhere unusual, set `LEANPYTER_ZMQ_PREFIX`, or
+`LEANPYTER_ZMQ_INCLUDE_DIR` and `LEANPYTER_ZMQ_LIB_DIR`, in
+_mise.local.toml_ and rebuild with `mise exec -- lake -R build`.
+
+## Using Lake projects and Mathlib
+
+At startup the kernel looks for a Lake project in the notebook's directory
+and its parents. It adds the project's modules (including dependencies
+such as Mathlib) to the search path, so `import Mathlib` works in a
+notebook inside a Mathlib project.
+
+_.olean_ files can only be read by the Lean build that wrote them. The
+project's _lean-toolchain_ must therefore name the same version as
+leanpyter's, and its _.olean_ files must have been built by it. Otherwise
+the kernel ignores the project and says so on the first execution. Build the
+project (`lake exe cache get` and `lake build`) before importing it.
+
+To bind a kernelspec to one project regardless of where notebooks live:
+
+```sh
+mise run install-kernel --name lean-mathlib --project ~/src/my-mathlib-project
+```
+
+## Notebook behavior
+
+- The first cell, and every cell that starts with `import`, starts a fresh
+  environment with those imports. Other cells continue from the
+  environment of the previous execution, even if it had errors.
+
+- A cell whose first line starts with `%` runs a magic command first:
+  - `%env` lists the stored environments by execution count.
+  - `%env <n>` continues from the environment left by execution `<n>`.
+  - `%reset` drops the environment and the stored ones.
+
+  Up to 32 environments are stored, one per execution kept in history.
+  A cell holding only a magic leaves no environment of its own.
+
+- Interrupting a cell stops the elaborator, tactics such as `decide`, and
+  the kernel checker. Compiled `#eval` code, such as a non-terminating
+  `partial def`, cannot be interrupted. After three seconds the kernel
+  says so, and restarting the kernel stops it.
+
+- Completion and hover elaborate the cell speculatively. An executed cell
+  is elaborated on the state its commands last started from, after its
+  imports; other cells on the current state. `#eval e` is elaborated like
+  `#check e` and `run_cmd`, `run_elab`, `run_meta`, and `run_tac` do
+  nothing, also when nested in `… in` or produced by macros.
+  User-defined elaborators still run, as in the editor. The kernel gives
+  up on speculation after three seconds or on an interrupt and answers
+  with no result; code that ignores cancellation keeps running in the
+  background until it finishes or the kernel restarts, and completion
+  and hover answer with no result until then.
+
+## Limitations
+
+- A cell stuck in uninterruptible code keeps the shell channel busy:
+  new executions and reconnecting frontends wait until the kernel is
+  restarted. Control requests (interrupt, shutdown, restart) still work.
+- Imports cannot be interrupted; an interrupted cell stops after its
+  imports finish.
+- Very deep recursion in `#eval` overflows the stack and terminates the
+  kernel process, as it does in `lean` itself.
+- Output written to stderr by `#eval` arrives on stdout, because Lean
+  reports it as an information message.
+- `stop_on_error` is not honored: cells queued after a failing or
+  interrupted cell still run.
+- A kernel exits when the process that started it dies. Jupyter also
+  passes its own pid in `JPY_PARENT_PID`; a kernel started without it
+  whose launcher dies before the kernel executable is loaded keeps
+  running.
+- Lake projects are found from the kernel's physical working directory,
+  so a notebook directory reached through a symbolic link into another
+  tree does not see the project around the link.
+
+## Development
+
+All tools run through mise; tasks are defined in _mise.toml_:
+
+| Task                          | Purpose                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| `mise run build`              | Build the kernel executable                                                 |
+| `mise run test`               | Lean unit tests                                                             |
+| `mise run test:protocol`      | Protocol tests with pytest and [jupyter\_kernel\_test][jupyter_kernel_test] |
+| `mise run test:mathlib <dir>` | Import Mathlib from a built Mathlib project                                 |
+| `mise run lint`               | Check the GitHub Actions workflows and formatting                           |
+| `mise run fmt`                | Format Markdown, TOML, and YAML with oxfmt                                  |
+| `mise run clean`              | Remove build outputs and the virtualenv                                     |
+
+Source layout:
+
+- _ffi/_: C shims for libzmq and `getppid`.
+- _Leanpyter/Zmq.lean_: ZeroMQ bindings.
+- _Leanpyter/Crypto/_: SHA-256 and HMAC-SHA256 for message signatures.
+- _Leanpyter/Protocol/_: connection files and wire messages.
+- _Leanpyter/Kernel/_: sockets, threads, and request handlers.
+- _Leanpyter/Engine/_: cell elaboration, Lake projects, magics, output,
+  completion, and inspection.
+- _Tests/_: Lean unit tests; _Tests/protocol/_: pytest suites.
+
+[jupyter_kernel_test]: https://github.com/jupyter/jupyter_kernel_test

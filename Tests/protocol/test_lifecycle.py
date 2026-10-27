@@ -1,13 +1,16 @@
 """Startup, heartbeat, and shutdown behaviour of the kernel process."""
 
+import json
+import subprocess
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from jupyter_client.blocking.client import BlockingKernelClient
 from jupyter_client.manager import KernelManager
 
-from conftest import KERNEL_NAME
+from conftest import KERNEL, KERNEL_NAME
 
 TIMEOUT_S: float = 10.0
 
@@ -169,3 +172,17 @@ def test_malformed_messages_are_survived(
         socket.close(linger=0)
     reply = kc.kernel_info(reply=True, timeout=TIMEOUT_S)
     assert reply["content"]["status"] == "ok"
+
+
+def test_kernelspec_owns_its_executable(tmp_path: Path) -> None:
+    spec = tmp_path / "spec"
+    subprocess.run((str(KERNEL), "--write-kernelspec", str(spec)), check=True)
+    argv = json.loads((spec / "kernel.json").read_text())["argv"]
+    exe = Path(argv[0])
+    assert exe.parent == spec.resolve()
+    try:
+        version = subprocess.run((str(exe), "--version"), check=True, capture_output=True, text=True)
+        assert version.stdout.strip()
+    finally:
+        # The copy is as large as the kernel; pytest keeps recent tmp_path dirs.
+        exe.unlink(missing_ok=True)

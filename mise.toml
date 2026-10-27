@@ -2,6 +2,14 @@
 "github:leanprover/elan" = "4.2.4"
 python = "3.13.17"
 uv = "0.13.5"
+actionlint = "1.7.12"
+shellcheck = "0.11.0"
+node = "24.20.0"
+"npm:oxfmt" = "0.75.0"
+
+[vars]
+# Listed explicitly: plans/ is only ignored by the global Git configuration.
+fmt_paths = "README.md mise.toml pyproject.toml .github"
 
 [env]
 ELAN_HOME = "{{ env.ELAN_HOME | default(value=env.HOME ~ '/.elan') }}"
@@ -28,19 +36,44 @@ run = "lake test"
 [tasks.install-kernel]
 description = "Install the leanpyter kernelspec for the current user"
 depends = ["build"]
+usage = '''
+flag "--project <dir>" help="Bind the kernel to this Lake project (e.g. a Mathlib project)"
+flag "--name <name>" help="Kernelspec name" default="leanpyter"
+'''
 run = """
 set -eu
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-spec="$tmp/leanpyter"
-.lake/build/bin/leanpyter --write-kernelspec "$spec"
-jupyter kernelspec install --user --name leanpyter --replace "$spec"
+spec="$(jupyter --data-dir)/kernels/${usage_name}"
+if [ -n "${usage_project:-}" ]; then
+  project="$(cd "$MISE_ORIGINAL_CWD" && cd "$usage_project" && pwd)"
+  .lake/build/bin/leanpyter --write-kernelspec "$spec" --project "$project"
+else
+  .lake/build/bin/leanpyter --write-kernelspec "$spec"
+fi
+echo "installed kernelspec ${usage_name} in $spec"
 """
 
 [tasks."test:protocol"]
 description = "Run the Python protocol tests against the built executables"
 depends = ["build"]
 run = ["lake build zmq-echo wire-echo", "pytest"]
+
+[tasks."test:mathlib"]
+description = "Run the Mathlib import test against a built Mathlib project"
+depends = ["build"]
+usage = 'arg "<project>" help="A Lake project depending on Mathlib, built for this toolchain"'
+run = """
+set -eu
+project="$(cd "$MISE_ORIGINAL_CWD" && cd "$usage_project" && pwd)"
+LEANPYTER_MATHLIB_PROJECT="$project" pytest Tests/protocol/test_project.py -k mathlib
+"""
+
+[tasks.lint]
+description = "Check the GitHub Actions workflows and formatting"
+run = ["actionlint", "oxfmt --check {{vars.fmt_paths}}"]
+
+[tasks.fmt]
+description = "Format Markdown, TOML, and YAML files"
+run = "oxfmt {{vars.fmt_paths}}"
 
 [tasks.clean]
 description = "Remove build artifacts and the Python virtual environment"
