@@ -1,3 +1,4 @@
+import Leanpyter.Engine.Project
 import Leanpyter.Kernel.Dispatch
 import Leanpyter.Kernel.Loop
 
@@ -72,7 +73,8 @@ def run (connectionFile : System.FilePath) : IO Unit := do
     return
   let parent? ← watchedParentPid
   let info ← ConnectionInfo.load connectionFile
-  Engine.initSearchPath
+  let notice? ← Engine.initSearchPath
+  notice?.forM log
   let zmq ← Zmq.Context.new
   let bind := bindSocket zmq info
   let shell ← bind .router info.shellPort
@@ -89,7 +91,8 @@ def run (connectionFile : System.FilePath) : IO Unit := do
     executionCount := ← IO.mkRef 0
     currentCancel := ← IO.mkRef none
     digests := ← Std.Mutex.new {}
-    engine := ← IO.mkRef {} }
+    engine := ← IO.mkRef {}
+    notices := ← IO.mkRef notice?.toArray }
   k.publishStatus none "starting"
   let hbTask ← spawnOwning k heartbeat (serveHeartbeat k heartbeat parent?)
   let controlTask ← spawnOwning k control (serveChannel k "control" controlHandlers control)

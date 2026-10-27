@@ -41,6 +41,8 @@ structure Context where
   digests : Std.Mutex DigestHistory
   /-- Lean state carried between cells; only the shell thread uses it. -/
   engine : IO.Ref Engine.State
+  /-- Startup notices shown on stderr by the next execution. -/
+  notices : IO.Ref (Array String)
 
 /-- Whether a shutdown has been requested. -/
 def Context.shuttingDown (k : Context) : IO Bool :=

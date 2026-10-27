@@ -3,6 +3,7 @@ import Leanpyter.Crypto.Hmac
 import Leanpyter.Crypto.Sha256
 import Leanpyter.Engine.Magic
 import Leanpyter.Engine.Output
+import Leanpyter.Engine.Project
 import Leanpyter.Engine.Runner
 import Leanpyter.Engine.State
 import Leanpyter.Kernel.Dispatch

@@ -42,14 +42,6 @@ structure CellResult where
 def CellResult.messages (r : CellResult) : Array Message :=
   r.headerMessages ++ r.commands.flatMap (·.messages)
 
-/--
-Points Lean's module search path at the toolchain (`LEAN_SYSROOT`, or the
-prefix reported by `lean` on `PATH`) and at `LEAN_PATH`.  Must run once
-before the first cell.
--/
-def initSearchPath : IO Unit := do
-  Lean.initSearchPath (← Lean.findSysroot)
-
 /-- Options every cell is elaborated with. -/
 def baseOptions (opts : Options) : Options :=
   Elab.async.set opts false

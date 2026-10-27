@@ -104,6 +104,7 @@ def execute : Handler := fun k msg => do
   let snapshot? := if contentD msg "store_history" true && !silent then some count else none
   unless silent do
     k.publish msg "execute_input" (Json.mkObj [("code", code), ("execution_count", count)])
+    publishOutputs k msg ((← k.notices.modifyGet (·, #[])).map .stderr)
   let failure ← match Magic.split code with
     | none => runCode k msg silent snapshot? code
     | some (.error e, _) => pure (some (leanErrorName, e, #[e]))

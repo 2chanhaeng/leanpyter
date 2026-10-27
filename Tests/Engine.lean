@@ -1,5 +1,6 @@
 import Leanpyter.Engine.Magic
 import Leanpyter.Engine.Output
+import Leanpyter.Engine.Project
 import Leanpyter.Engine.Runner
 import Leanpyter.Engine.State
 import Tests.Harness
@@ -99,12 +100,68 @@ def coalesceChecks : Array String :=
   checkEq "coalesce" (coalesce #[.stdout "a", .stdout "b", .stderr "c", .error "e", .stdout "d"])
     #[.stdout "ab", .stderr "c", .error "e", .stdout "d"]
 
+/-- Unfetched dependencies are detected from the manifest. -/
+def manifestChecks : IO (Array String) := do
+  let tmp ← IO.FS.createTempDir
+  let noManifest ← try discard <| missingPackages tmp; pure false catch _ => pure true
+  IO.FS.writeFile (tmp / "lake-manifest.json") <| "{\"packagesDir\": \".lake/packages\", " ++
+    "\"packages\": [{\"type\": \"git\", \"name\": \"a\"}, {\"type\": \"git\", \"name\": \"b\"}, " ++
+    "{\"type\": \"path\", \"name\": \"c\", \"dir\": \"deps/c\"}, " ++
+    "{\"type\": \"path\", \"name\": \"d\", \"dir\": \"deps/d\", \"copy\": true}, " ++
+    "{\"type\": \"path\", \"name\": \"e\", \"dir\": \"deps/e\", \"copy\": true}]}"
+  IO.FS.createDirAll (tmp / ".lake" / "packages" / "a")
+  IO.FS.createDirAll (tmp / ".lake" / "packages" / "e")
+  IO.FS.createDirAll (tmp / "deps" / "c")
+  let missing ← missingPackages tmp
+  IO.FS.removeDirAll tmp
+  return check noManifest "a project without a manifest should be rejected"
+    ++ checkEq "missing packages" missing #["b", "d"]
+
+/-- The `.olean` header check, against the toolchain's own library and a foreign file. -/
+def oleanChecks : IO (Array String) := do
+  let sysroot ← Lean.findSysroot
+  let own ← oleanMatches (sysroot / "lib" / "lean" / "Init.olean")
+  let tmp ← IO.FS.createTempDir
+  let foreign := tmp / "lib" / "Foreign.olean"
+  IO.FS.createDirAll (tmp / "lib")
+  IO.FS.writeFile foreign ("olean\x02\x014.0.0" ++ "".pushn '0' 40)
+  let found ← projectOlean sysroot [sysroot / "lib" / "lean", tmp]
+  let foreignMatches ← oleanMatches foreign
+  IO.FS.removeDirAll tmp
+  return check own "the toolchain's Init.olean should match"
+    ++ check (!foreignMatches) "a foreign .olean should not match"
+    ++ checkEq "project .olean found outside the toolchain" found (some foreign)
+
+/-- Toolchain parsing and project discovery. -/
+def projectChecks : IO (Array String) := do
+  let tmp ← IO.FS.createTempDir
+  let nested := tmp / "a" / "b"
+  IO.FS.createDirAll nested
+  IO.FS.writeFile (tmp / "lakefile.toml") "name = \"p\"\n"
+  let found ← findProjectRoot nested
+  let outside ← findProjectRoot "/"
+  IO.FS.removeDirAll tmp
+  return checkEq "release" (toolchainVersion "leanprover/lean4:v4.35.0\n") "4.35.0"
+    ++ checkEq "rc" (toolchainVersion "leanprover/lean4:v4.36.0-rc1") "4.36.0-rc1"
+    ++ checkEq "nightly" (toolchainVersion "leanprover/lean4:nightly-2026-10-01")
+        "nightly-2026-10-01"
+    ++ checkEq "found from a subdirectory" (found.map (·.toString)) (some tmp.toString)
+    ++ checkEq "no project at the root" (outside.map (·.toString)) none
+    ++ check (isVersion "4.35.0" && !isVersion "stable" && !isVersion "nightly-2026-10-01")
+        "release versions are recognized"
+    ++ checkEq "own release" (toolchainMatches? Lean.versionString) (some true)
+    ++ checkEq "other release" (toolchainMatches? "4.0.0") (some false)
+    ++ checkEq "other nightly" (toolchainMatches? "nightly-2000-01-01") (some false)
+    ++ checkEq "channel" (toolchainMatches? "stable") none
+    ++ (← manifestChecks) ++ (← oleanChecks)
+
 /-- All engine tests. -/
 def suite : Suite where
   name := "engine"
   run := do
-    initSearchPath
+    discard initSearchPath
     return (← cellChecks) ++ (← robustnessChecks) ++ (← snapshotChecks)
       ++ (← importChecks) ++ (← cancelChecks) ++ magicChecks ++ coalesceChecks
+      ++ (← projectChecks)
 
 end Tests.Engine
