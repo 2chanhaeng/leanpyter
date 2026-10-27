@@ -93,31 +93,4 @@ def nextExecutionCount (k : Context) (msg : Message) : IO Nat := do
   if store && !silent then k.executionCount.modify (· + 1)
   k.executionCount.get
 
-/-- Answers `execute_request` without running anything (placeholder). -/
-def execute : Handler := fun k msg => do
-  let count ← nextExecutionCount k msg
-  unless contentD msg "silent" false do
-    k.publish msg "execute_input"
-      (Json.mkObj [("code", contentD msg "code" ""), ("execution_count", count)])
-  return okReply "execute_reply" [
-    ("execution_count", count), ("payload", Json.arr #[]),
-    ("user_expressions", Json.mkObj [])]
-
-/-- Handlers for the shell channel. -/
-def shellHandlers : List (String × Handler) := [
-  ("kernel_info_request", kernelInfo),
-  ("execute_request", execute),
-  ("is_complete_request", isComplete),
-  ("complete_request", complete),
-  ("inspect_request", inspect),
-  ("history_request", history),
-  ("comm_info_request", commInfo),
-  ("shutdown_request", shutdown)]
-
-/-- Handlers for the control channel. -/
-def controlHandlers : List (String × Handler) := [
-  ("kernel_info_request", kernelInfo),
-  ("shutdown_request", shutdown),
-  ("interrupt_request", interrupt)]
-
 end Leanpyter.Kernel

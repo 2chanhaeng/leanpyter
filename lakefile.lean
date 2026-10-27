@@ -68,6 +68,7 @@ lean_lib Tests where
 @[test_driver]
 lean_exe tests where
   root := `Tests.Main
+  supportInterpreter := true
 
 /-- Echo server used by the Python protocol tests of the ZeroMQ bindings. -/
 lean_exe «zmq-echo» where

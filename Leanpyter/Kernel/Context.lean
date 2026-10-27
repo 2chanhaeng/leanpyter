@@ -1,4 +1,5 @@
 import Std.Sync.Mutex
+import Leanpyter.Engine.State
 import Leanpyter.Kernel.Log
 import Leanpyter.Kernel.Replay
 import Leanpyter.Protocol.Connection
@@ -38,6 +39,8 @@ structure Context where
   currentCancel : IO.Ref (Option IO.CancelToken)
   /-- Signatures of recent requests on any channel, to reject replays. -/
   digests : Std.Mutex DigestHistory
+  /-- Lean state carried between cells; only the shell thread uses it. -/
+  engine : IO.Ref Engine.State
 
 /-- Whether a shutdown has been requested. -/
 def Context.shuttingDown (k : Context) : IO Bool :=
