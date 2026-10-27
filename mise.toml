@@ -1,0 +1,34 @@
+[tools]
+"github:leanprover/elan" = "4.2.4"
+python = "3.13.17"
+uv = "0.13.5"
+
+[env]
+ELAN_HOME = "{{ env.ELAN_HOME | default(value=env.HOME ~ '/.elan') }}"
+LEANPYTER_ZMQ_PREFIX = "{% if os() == 'macos' and arch() == 'arm64' %}/opt/homebrew{% elif os() == 'macos' %}/usr/local{% else %}/usr{% endif %}"
+_.path = ["{{ env.ELAN_HOME }}/bin"]
+_.python.venv = { path = ".venv", create = true }
+
+[tasks.setup]
+description = "Install the Lean toolchain and the Python dependencies"
+run = [
+  '[ -x "$ELAN_HOME/bin/elan" ] || elan-init -y --no-modify-path --default-toolchain none',
+  'elan toolchain install "$(cat lean-toolchain)"',
+  "uv sync --frozen",
+]
+
+[tasks.build]
+description = "Build the kernel executable"
+run = "lake build"
+
+[tasks.test]
+description = "Run the Lean unit tests"
+run = "lake test"
+
+[tasks.clean]
+description = "Remove build artifacts and the Python virtual environment"
+run = ["lake clean", "rm -rf .venv"]
+
+[tasks.notebook]
+description = "Start JupyterLab"
+run = "jupyter lab"
