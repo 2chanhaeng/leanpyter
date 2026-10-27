@@ -89,6 +89,9 @@ mise run install-kernel --name lean-mathlib --project ~/src/my-mathlib-project
   Up to 32 environments are stored, one per execution kept in history.
   A cell holding only a magic leaves no environment of its own.
 
+- A failing or interrupted cell aborts the cells already queued behind
+  it, as in IPython, unless the frontend sends `stop_on_error: false`.
+
 - Interrupting a cell stops the elaborator, tactics such as `decide`, and
   the kernel checker. Compiled `#eval` code, such as a non-terminating
   `partial def`, cannot be interrupted. After three seconds the kernel
@@ -116,8 +119,6 @@ mise run install-kernel --name lean-mathlib --project ~/src/my-mathlib-project
   kernel process, as it does in `lean` itself.
 - Output written to stderr by `#eval` arrives on stdout, because Lean
   reports it as an information message.
-- `stop_on_error` is not honored: cells queued after a failing or
-  interrupted cell still run.
 - A kernel exits when the process that started it dies. Jupyter also
   passes its own pid in `JPY_PARENT_PID`; a kernel started without it
   whose launcher dies before the kernel executable is loaded keeps

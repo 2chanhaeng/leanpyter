@@ -119,3 +119,21 @@ def test_speculation_ignoring_cancellation_is_abandoned(
     assert time.monotonic() - started < 1.0
     info = kc.kernel_info(reply=True, timeout=TIMEOUT_S)
     assert info["content"]["status"] == "ok"
+
+
+def test_requests_after_the_failure_are_not_aborted(
+    kernel: tuple[KernelManager, BlockingKernelClient],
+) -> None:
+    _, kc = kernel
+    kc.execute_interactive(
+        "import Lean\nopen Lean Elab Term in\n"
+        'elab "spin!" : term => do\n  repeat\n    pure ()\n  return mkConst ``Nat.zero',
+        timeout=TIMEOUT_S,
+    )
+    failing = kc.execute("#eval IO.sleep 500\n#check undefined_name")
+    # Queued behind the failure; keeps the shell thread busy for ~3 s.
+    inspecting = kc.inspect("#check spin!", 8)
+    assert reply_to(kc, failing, TIMEOUT_S)["status"] == "error"
+    later = kc.execute("def sent_after_failure := 1")
+    assert reply_to(kc, inspecting, TIMEOUT_S)["found"] is False
+    assert reply_to(kc, later, TIMEOUT_S)["status"] == "ok"

@@ -127,3 +127,35 @@ def test_comment_only_cell(kc: BlockingKernelClient) -> None:
     run(kc, "def present := 1")
     reply, _ = run(kc, "-- just a note")
     assert reply["status"] == "ok"
+
+
+# Fails after half a second, so requests sent right after it are queued.
+SLOW_FAILURE: str = "#eval IO.sleep 500\n#check undefined_name"
+
+
+def replies_to(kc: BlockingKernelClient, msg_ids: tuple[str, ...]) -> dict[str, dict]:
+    """Waits for the shell replies to ``msg_ids``, keyed by request id."""
+    got: dict[str, dict] = {}
+    while len(got) < len(msg_ids):
+        reply = kc.get_shell_msg(timeout=TIMEOUT_S)
+        if (parent := reply["parent_header"]["msg_id"]) in msg_ids:
+            got[parent] = reply["content"]
+    return got
+
+
+def test_stop_on_error_aborts_queued_executions(kc: BlockingKernelClient) -> None:
+    failing = kc.execute(SLOW_FAILURE)
+    queued = kc.execute("def queued_after_failure := 1")
+    got = replies_to(kc, (failing, queued))
+    assert got[failing]["status"] == "error"
+    assert got[queued] == {"status": "aborted"}
+    reply, _ = run(kc, "#check queued_after_failure")
+    assert reply["status"] == "error"
+
+
+def test_queued_executions_run_without_stop_on_error(kc: BlockingKernelClient) -> None:
+    failing = kc.execute(SLOW_FAILURE, stop_on_error=False)
+    queued = kc.execute("def ran_after_failure := 1")
+    got = replies_to(kc, (failing, queued))
+    assert got[failing]["status"] == "error"
+    assert got[queued]["status"] == "ok"

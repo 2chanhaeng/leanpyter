@@ -90,6 +90,7 @@ def run (connectionFile : System.FilePath) : IO Unit := do
     shutdown := ← IO.mkRef none
     executionCount := ← IO.mkRef 0
     currentCancel := ← IO.mkRef none
+    abortQueued := ← IO.mkRef false
     digests := ← Std.Mutex.new {}
     engine := ← IO.mkRef {}
     notices := ← IO.mkRef notice?.toArray
@@ -98,7 +99,7 @@ def run (connectionFile : System.FilePath) : IO Unit := do
   let hbTask ← spawnOwning k heartbeat (serveHeartbeat k heartbeat parent?)
   let controlTask ← spawnOwning k control (serveChannel k "control" controlHandlers control)
   try
-    serveChannel k "shell" shellHandlers shell
+    serveChannel k "shell" shellHandlers shell (abortsQueued := true)
   finally
     k.requestShutdown .stop
     for t in [hbTask, controlTask] do

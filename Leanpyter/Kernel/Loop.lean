@@ -26,19 +26,24 @@ def failureReply (msg : Message) (e : IO.Error) : Reply :=
     content := Json.mkObj [("status", "error"), ("ename", "KernelError"),
       ("evalue", toString e), ("traceback", Json.arr #[])] }
 
-/-- Runs a handler; the reply goes out before the `idle` status. -/
+/--
+Runs a handler; the reply goes out before the `idle` status.  `beforeReply`
+runs between the handler and the reply.
+-/
 def dispatch (k : Context) (channel : String) (handler : Handler) (sock : Zmq.Socket)
-    (msg : Message) : IO Unit :=
+    (msg : Message) (beforeReply : IO Unit := pure ()) : IO Unit :=
   k.whileBusy msg do
     let reply? ← try handler k msg catch e => do
       log s!"{channel}: {msg.msgType} failed: {e}"
       pure (some (failureReply msg e))
+    beforeReply
     if let some r := reply? then
       sock.sendMultipart (k.session.encode (← k.session.reply msg r.msgType r.content))
 
 /-- Decodes a request, rejects replays, and dispatches it. -/
 def handleRequest (k : Context) (channel : String) (handlers : List (String × Handler))
-    (sock : Zmq.Socket) (frames : Array ByteArray) : IO Unit := do
+    (sock : Zmq.Socket) (frames : Array ByteArray) (beforeReply : IO Unit := pure ()) :
+    IO Unit := do
   match Message.decode k.session.key frames with
   | .error e => log s!"{channel}: dropped message: {e}"
   | .ok msg =>
@@ -46,15 +51,36 @@ def handleRequest (k : Context) (channel : String) (handlers : List (String × H
       log s!"{channel}: dropped replayed message {msg.header.msgId}"
     else match handlers.lookup msg.msgType with
       | none => log s!"{channel}: unsupported message type {msg.msgType}"
-      | some handler => dispatch k channel handler sock msg
+      | some handler => dispatch k channel handler sock msg beforeReply
 
-/-- Serves a ROUTER channel until a shutdown is requested. -/
+/-- Receives the messages already queued on a socket, without waiting for more. -/
+partial def receiveQueued (sock : Zmq.Socket) (acc : Array (Array ByteArray) := #[]) :
+    IO (Array (Array ByteArray)) := do
+  if ← sock.pollIn (some 0) then receiveQueued sock (acc.push (← sock.recvMultipart))
+  else return acc
+
+/--
+Serves a ROUTER channel until a shutdown is requested.  With
+`abortsQueued` (the shell channel), the requests already queued when an
+execution fails with `stop_on_error` are handled while `abortQueued` is
+set, as ipykernel does, so queued executions are aborted.  The queue is
+taken before the failed execution's reply goes out, so requests sent after
+that reply run normally.
+-/
 partial def serveChannel (k : Context) (channel : String)
-    (handlers : List (String × Handler)) (sock : Zmq.Socket) : IO Unit := do
+    (handlers : List (String × Handler)) (sock : Zmq.Socket) (abortsQueued := false) :
+    IO Unit := do
   if ← k.shuttingDown then return
   if ← sock.pollIn (some pollIntervalMs) then
-    handleRequest k channel handlers sock (← sock.recvMultipart)
-  serveChannel k channel handlers sock
+    let queued ← IO.mkRef #[]
+    let takeQueue := do
+      if abortsQueued && (← k.abortQueued.get) then queued.set (← receiveQueued sock)
+    handleRequest k channel handlers sock (← sock.recvMultipart) takeQueue
+    if abortsQueued && (← k.abortQueued.get) then
+      for frames in ← queued.get do
+        handleRequest k channel handlers sock frames
+      k.abortQueued.set false
+  serveChannel k channel handlers sock abortsQueued
 
 /--
 Whether the process that started the kernel has gone away: the kernel was

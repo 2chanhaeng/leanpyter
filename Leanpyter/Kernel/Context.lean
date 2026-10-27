@@ -38,6 +38,11 @@ structure Context where
   executionCount : IO.Ref Nat
   /-- Cancellation token of the cell currently running, if any. -/
   currentCancel : IO.Ref (Option IO.CancelToken)
+  /--
+  Set by an execution that failed with `stop_on_error`: the execute requests
+  already queued on the shell channel are then aborted.
+  -/
+  abortQueued : IO.Ref Bool
   /-- Signatures of recent requests on any channel, to reject replays. -/
   digests : Std.Mutex DigestHistory
   /-- Lean state carried between cells; only the shell thread uses it. -/

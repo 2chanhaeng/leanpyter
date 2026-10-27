@@ -140,8 +140,16 @@ def runCode (k : Context) (msg : Message) (silent : Bool) (snapshot? : Option Na
     return some (interruptedName, interruptedText, errors.push interruptedText)
   return errors[0]?.map fun first => (leanErrorName, first, errors)
 
-/-- Answers `execute_request`. -/
+/-- The reply to an execute request aborted after an earlier failure. -/
+def abortedReply : Reply :=
+  { msgType := "execute_reply", content := Json.mkObj [("status", "aborted")] }
+
+/--
+Answers `execute_request`.  A failed execution with `stop_on_error` (the
+default) aborts the execute requests already queued behind it.
+-/
 def execute : Handler := fun k msg => do
+  if ← k.abortQueued.get then return some abortedReply
   let code := contentD msg "code" ""
   let silent := contentD msg "silent" false
   let count ← nextExecutionCount k msg
@@ -158,6 +166,7 @@ def execute : Handler := fun k msg => do
       | .ok text =>
         unless silent do publishOutputs k msg #[.stdout text]
         if rest.trimAscii.isEmpty then pure none else runCode k msg silent snapshot? rest
+  if failure.isSome && !silent && contentD msg "stop_on_error" true then k.abortQueued.set true
   finishExecution k msg silent count failure
 
 end Leanpyter.Kernel
