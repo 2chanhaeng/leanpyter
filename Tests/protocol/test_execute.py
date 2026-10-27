@@ -159,3 +159,41 @@ def test_queued_executions_run_without_stop_on_error(kc: BlockingKernelClient) -
     got = replies_to(kc, (failing, queued))
     assert got[failing]["status"] == "error"
     assert got[queued]["status"] == "ok"
+
+
+def test_user_expressions(kc: BlockingKernelClient) -> None:
+    reply, _ = run(
+        kc,
+        "def userExprBase := 20",
+        user_expressions={"sum": "userExprBase + 1", "bad": "undefinedName"},
+    )
+    assert reply["status"] == "ok"
+    results = reply["user_expressions"]
+    assert results["sum"] == {"status": "ok", "data": {"text/plain": "21"}, "metadata": {}}
+    assert results["bad"]["status"] == "error"
+    assert results["bad"]["ename"] == "LeanError"
+    assert results["bad"]["evalue"].startswith("1:1: ")
+    assert "undefinedName" in results["bad"]["evalue"]
+
+
+def test_user_expressions_that_are_not_strings(kc: BlockingKernelClient) -> None:
+    # jupyter_client refuses non-string values, so the request is built by hand.
+    content = {"code": "#eval 0", "silent": False, "user_expressions": {"n": 1, "ok": "2"}}
+    msg = kc.session.msg("execute_request", content)
+    kc.shell_channel.send(msg)
+    msg_id = msg["header"]["msg_id"]
+    results = replies_to(kc, (msg_id,))[msg_id]["user_expressions"]
+    assert results["n"]["status"] == "error"
+    assert results["ok"]["data"] == {"text/plain": "2"}
+
+
+def test_user_expressions_after_a_magic(kc: BlockingKernelClient) -> None:
+    run(kc, "def afterMagic := 5")
+    reply, _ = run(kc, "%env", user_expressions={"v": "afterMagic"})
+    assert reply["user_expressions"]["v"]["data"] == {"text/plain": "5"}
+
+
+def test_user_expressions_skipped_after_failure(kc: BlockingKernelClient) -> None:
+    reply, _ = run(kc, "#check undefinedName", user_expressions={"one": "1"}, stop_on_error=False)
+    assert reply["status"] == "error"
+    assert "user_expressions" not in reply

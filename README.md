@@ -89,6 +89,9 @@ mise run install-kernel --name lean-mathlib --project ~/src/my-mathlib-project
   Up to 32 environments are stored, one per execution kept in history.
   A cell holding only a magic leaves no environment of its own.
 
+- `user_expressions` of an execute request are evaluated with `#eval` on
+  the environment a successful cell leaves, without changing it.
+
 - A failing or interrupted cell aborts the cells already queued behind
   it, as in IPython, unless the frontend sends `stop_on_error: false`.
 

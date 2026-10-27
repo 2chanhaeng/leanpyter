@@ -137,3 +137,17 @@ def test_requests_after_the_failure_are_not_aborted(
     later = kc.execute("def sent_after_failure := 1")
     assert reply_to(kc, inspecting, TIMEOUT_S)["found"] is False
     assert reply_to(kc, later, TIMEOUT_S)["status"] == "ok"
+
+
+def test_interrupted_user_expression_reports_interrupted(
+    kernel: tuple[KernelManager, BlockingKernelClient],
+) -> None:
+    km, kc = kernel
+    slow_term = "(by decide +kernel : (List.range 200000).foldl (· + ·) 0 = 19999900000)"
+    # Expressions are evaluated in key order.
+    msg_id = kc.execute("def g := 1", user_expressions={"a_slow": slow_term, "b_next": "1"})
+    time.sleep(INTERRUPT_AFTER_S)
+    km.interrupt_kernel()
+    results = reply_to(kc, msg_id, TIMEOUT_S)["user_expressions"]
+    assert results["a_slow"]["ename"] == "Interrupted"
+    assert results["b_next"]["ename"] == "Interrupted"

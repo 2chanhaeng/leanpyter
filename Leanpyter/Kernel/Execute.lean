@@ -41,14 +41,68 @@ def errorLines (outputs : Array Output) : Array String :=
 def errorFields (ename evalue : String) (traceback : Array String) : List (String × Json) :=
   [("ename", ename), ("evalue", evalue), ("traceback", toJson traceback)]
 
+/--
+The `user_expressions` of a request: names and the Lean terms to evaluate,
+or an error for a value that is not a string.
+-/
+def userExpressions (msg : Message) : Array (String × Except String String) :=
+  match (msg.content.getObjValD "user_expressions").getObj? with
+  | .ok fields => fields.foldl (init := #[]) fun acc name expr =>
+    acc.push (name, expr.getStr?.mapError fun _ => "a user expression must be a string")
+  | .error _ => #[]
+
+/-- An error result of a user expression. -/
+def userExpressionError (ename evalue : String) (traceback : Array String) : Json :=
+  Json.mkObj (("status", "error") :: errorFields ename evalue traceback)
+
+/--
+The result of one user expression, as the messaging spec describes: its
+`#eval` output as `text/plain`, or its errors.
+-/
+def userExpressionResult (outputs : Array Output) : Json :=
+  match (errorLines outputs).toList with
+  | [] =>
+    let text := String.join (outputs.filterMap fun | .stdout t => some t | _ => none).toList
+    Json.mkObj [("status", "ok"), ("data", Json.mkObj [("text/plain", text.trimAsciiEnd.copy)]),
+      ("metadata", Json.mkObj [])]
+  | errors@(first :: _) => userExpressionError leanErrorName first errors.toArray
+
+/-- The code a user expression is evaluated as. -/
+def userExpressionPrefix : String := "#eval "
+
+/-- Moves positions on the first line back over `userExpressionPrefix`. -/
+def withoutPrefixColumns (m : Lean.Message) : Lean.Message :=
+  if m.pos.line == 1 then
+    { m with pos := { m.pos with column := m.pos.column - userExpressionPrefix.length } }
+  else m
+
+/--
+Evaluates user expressions with `#eval` on the state a cell left, without
+keeping anything from them.  Expressions stopped by an interrupt report an
+`Interrupted` error.
+-/
+def evalUserExpressions (exprs : Array (String × Except String String))
+    (st : Lean.Elab.Command.State) (opts : Lean.Options) (tk : IO.CancelToken) : IO Json := do
+  let results ← exprs.mapM fun
+    | (name, .error e) => pure (name, userExpressionError leanErrorName e #[e])
+    | (name, .ok term) => do
+      let interrupted := userExpressionError interruptedName interruptedText #[interruptedText]
+      if ← tk.isSet then return (name, interrupted)
+      let r ← runCell (userExpressionPrefix ++ term) (some st) opts (cancelTk? := some tk)
+      if r.cancelled then return (name, interrupted)
+      let outputs ← r.messages.mapM (renderMessage ∘ withoutPrefixColumns)
+      return (name, userExpressionResult outputs)
+  return Json.mkObj results.toList
+
 /-- Builds the execute reply, publishing an `error` output when needed. -/
 def finishExecution (k : Context) (msg : Message) (silent : Bool) (count : Nat)
-    (failure : Option (String × String × Array String)) : IO (Option Reply) := do
+    (failure : Option (String × String × Array String)) (userResults : Json := Json.mkObj []) :
+    IO (Option Reply) := do
   let countField := ("execution_count", toJson count)
   match failure with
   | none =>
     return okReply "execute_reply" [countField, ("payload", Json.arr #[]),
-      ("user_expressions", Json.mkObj [])]
+      ("user_expressions", userResults)]
   | some (ename, evalue, traceback) =>
     let fields := errorFields ename evalue traceback
     unless silent do k.publish msg "error" (Json.mkObj fields)
@@ -102,8 +156,8 @@ thread warns once if an interrupt is ignored, and gives up when the kernel
 shuts down: an uninterruptible cell must not keep the process alive.
 -/
 partial def awaitCell (k : Context) (msg : Message) (silent : Bool) (tk : IO.CancelToken)
-    (task : Task (Except IO.Error CellResult)) (interruptedAt : Option Nat := none)
-    (warned : Bool := false) : IO CellResult := do
+    (task : Task (Except IO.Error α)) (interruptedAt : Option Nat := none)
+    (warned : Bool := false) : IO α := do
   if ← IO.hasFinished task then
     return ← IO.ofExcept task.get
   if ← k.shuttingDown then
@@ -121,28 +175,54 @@ partial def awaitCell (k : Context) (msg : Message) (silent : Bool) (tk : IO.Can
 
 /--
 Elaborates Lean code on a dedicated thread with a fresh cancellation token
-registered for `interrupt_request`.  Returns the error to report, if any.
+registered for `interrupt_request`, then evaluates the request's user
+expressions if the code succeeded.  Returns the error to report, if any,
+and the user expression results.
 -/
 def runCode (k : Context) (msg : Message) (silent : Bool) (snapshot? : Option Nat)
     (code : String) :
-    IO (Option (String × String × Array String)) := do
+    IO (Option (String × String × Array String) × Json) := do
   let tk ← IO.CancelToken.new
   k.currentCancel.set (some tk)
   let engine ← k.engine.get
   let publish (r : CommandResult) : IO Unit := do
     unless silent do publishOutputs k msg (← r.messages.mapM renderMessage)
-  let task ← IO.asTask (prio := .dedicated) <|
-    runCell code engine.current engine.options (cancelTk? := some tk) (onCommand := publish)
-  let result ← try awaitCell k msg silent tk task finally k.currentCancel.set none
+  let exprs := userExpressions msg
+  let task ← IO.asTask (prio := .dedicated) do
+    let r ← runCell code engine.current engine.options (cancelTk? := some tk) (onCommand := publish)
+    let ok := !r.cancelled && !r.messages.any (·.severity == .error)
+    let userResults ← if ok && !exprs.isEmpty then
+        evalUserExpressions exprs r.state (baseOptions engine.options) tk
+      else pure (Json.mkObj [])
+    return (r, userResults)
+  let (result, userResults) ← try awaitCell k msg silent tk task finally k.currentCancel.set none
   k.engine.modify fun s => (s.commit snapshot? result.state).recordInput code result.base
   let errors := errorLines (← result.messages.mapM renderMessage)
   if result.cancelled then
-    return some (interruptedName, interruptedText, errors.push interruptedText)
-  return errors[0]?.map fun first => (leanErrorName, first, errors)
+    return (some (interruptedName, interruptedText, errors.push interruptedText), userResults)
+  return (errors[0]?.map fun first => (leanErrorName, first, errors), userResults)
 
 /-- The reply to an execute request aborted after an earlier failure. -/
 def abortedReply : Reply :=
   { msgType := "execute_reply", content := Json.mkObj [("status", "aborted")] }
+
+/--
+Evaluates a request's user expressions on the current state, on a dedicated
+thread like a cell, for a cell that holds only a magic.
+-/
+def runUserExpressions (k : Context) (msg : Message) (silent : Bool) : IO Json := do
+  let exprs := userExpressions msg
+  if exprs.isEmpty then return Json.mkObj []
+  let tk ← IO.CancelToken.new
+  k.currentCancel.set (some tk)
+  let engine ← k.engine.get
+  let opts := baseOptions engine.options
+  let task ← IO.asTask (prio := .dedicated) do
+    let st ← match engine.current with
+      | some st => pure st
+      | none => initOnlyState opts
+    evalUserExpressions exprs st opts tk
+  try awaitCell k msg silent tk task finally k.currentCancel.set none
 
 /--
 Answers `execute_request`.  A failed execution with `stop_on_error` (the
@@ -157,16 +237,18 @@ def execute : Handler := fun k msg => do
   unless silent do
     k.publish msg "execute_input" (Json.mkObj [("code", code), ("execution_count", count)])
     publishOutputs k msg ((← k.notices.modifyGet (·, #[])).map .stderr)
-  let failure ← match Magic.split code with
+  let noResults := Json.mkObj []
+  let (failure, userResults) ← match Magic.split code with
     | none => runCode k msg silent snapshot? code
-    | some (.error e, _) => pure (some (leanErrorName, e, #[e]))
+    | some (.error e, _) => pure (some (leanErrorName, e, #[e]), noResults)
     | some (.ok magic, rest) => do
       match ← applyMagic k magic with
-      | .error e => pure (some (leanErrorName, e, #[e]))
+      | .error e => pure (some (leanErrorName, e, #[e]), noResults)
       | .ok text =>
         unless silent do publishOutputs k msg #[.stdout text]
-        if rest.trimAscii.isEmpty then pure none else runCode k msg silent snapshot? rest
+        if rest.trimAscii.isEmpty then pure (none, ← runUserExpressions k msg silent)
+        else runCode k msg silent snapshot? rest
   if failure.isSome && !silent && contentD msg "stop_on_error" true then k.abortQueued.set true
-  finishExecution k msg silent count failure
+  finishExecution k msg silent count failure userResults
 
 end Leanpyter.Kernel
