@@ -59,9 +59,32 @@ _mise.local.toml_ and rebuild with `mise exec -- lake -R build`.
 ## Using VS Code
 
 VS Code runs notebook cells only through an extension that provides
-kernels. The [Jupyter extension] finds the kernelspec that
-`install-kernel` writes and starts it directly, without Python or the
-`jupyter` command:
+kernels. Two extensions can run leanpyter.
+
+### The leanpyter extension
+
+_vscode/_ holds an extension that starts the kernel itself, without the
+Jupyter extension, Python, or the `jupyter` command. Besides running
+cells, it marks errors and warnings in the cells, completes names, shows
+the kernel's hover, and shows the tactic goals at the cursor in the “Lean
+Goals” view of the Explorer. It also highlights Lean syntax.
+
+```sh
+mise run install-kernel
+mise run vscode:package
+code --install-extension vscode/leanpyter-0.1.0.vsix
+```
+
+Then open an _.ipynb_ file, choose “Select Kernel”, and pick “Lean 4”
+from leanpyter. The extension offers every kernelspec with language
+`lean4` in the Jupyter data directories, or only the one that the setting
+`leanpyter.kernelspec` names. _vscode/README.md_ lists its commands and
+settings.
+
+### The Jupyter extension
+
+The [Jupyter extension] finds the kernelspec that `install-kernel` writes
+and starts it directly, without Python or the `jupyter` command:
 
 1. Install the Jupyter extension (`ms-toolsai.jupyter`) and, for syntax
    highlighting, the [Lean 4 extension] (`leanprover.lean4`). Without the
@@ -166,15 +189,20 @@ mise run install-kernel --name lean-mathlib --project ~/src/my-mathlib-project
 
 All tools run through mise; tasks are defined in _mise.toml_:
 
-| Task                          | Purpose                                                                     |
-| ----------------------------- | --------------------------------------------------------------------------- |
-| `mise run build`              | Build the kernel executable                                                 |
-| `mise run test`               | Lean unit tests                                                             |
-| `mise run test:protocol`      | Protocol tests with pytest and [jupyter\_kernel\_test][jupyter_kernel_test] |
-| `mise run test:mathlib <dir>` | Import Mathlib from a built Mathlib project                                 |
-| `mise run lint`               | Check the GitHub Actions workflows and formatting                           |
-| `mise run fmt`                | Format Markdown, TOML, and YAML with oxfmt                                  |
-| `mise run clean`              | Remove build outputs and the virtualenv                                     |
+| Task                           | Purpose                                                                     |
+| ------------------------------ | --------------------------------------------------------------------------- |
+| `mise run build`               | Build the kernel executable                                                 |
+| `mise run test`                | Lean unit tests                                                             |
+| `mise run test:protocol`       | Protocol tests with pytest and [jupyter\_kernel\_test][jupyter_kernel_test] |
+| `mise run test:mathlib <dir>`  | Import Mathlib from a built Mathlib project                                 |
+| `mise run vscode:build`        | Bundle the VS Code extension                                                |
+| `mise run vscode:lint`         | Type-check the VS Code extension                                            |
+| `mise run vscode:test`         | Extension unit tests and integration tests in VS Code                       |
+| `mise run vscode:package`      | Package the extension as _vscode/leanpyter-<version>.vsix_                  |
+| `mise run vscode:test:package` | Integration tests against the installed _.vsix_                             |
+| `mise run lint`                | Check the GitHub Actions workflows and formatting                           |
+| `mise run fmt`                 | Format Markdown, TOML, YAML, JSON, and TypeScript with oxfmt                |
+| `mise run clean`               | Remove build outputs and the virtualenv                                     |
 
 Source layout:
 
@@ -186,6 +214,7 @@ Source layout:
 - _Leanpyter/Engine/_: cell elaboration, Lake projects, magics, output,
   completion, and inspection.
 - _Tests/_: Lean unit tests; _Tests/protocol/_: pytest suites.
+- _vscode/_: the VS Code extension, in TypeScript.
 
 [jupyter_kernel_test]: https://github.com/jupyter/jupyter_kernel_test
 

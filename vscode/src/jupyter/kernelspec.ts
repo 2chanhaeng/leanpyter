@@ -87,3 +87,50 @@ export const userDataDir = (
   (platform === "darwin"
     ? path.join(home, "Library", "Jupyter")
     : path.join(env["XDG_DATA_HOME"] || path.join(home, ".local", "share"), "jupyter"));
+
+/** System-wide Jupyter data directories on macOS and Linux. */
+export const systemDataDirs: readonly string[] = ["/usr/local/share/jupyter", "/usr/share/jupyter"];
+
+/**
+ * The Jupyter data directories in order of precedence, as jupyter_core's
+ * `jupyter_path()` lists them without a Python environment: `JUPYTER_PATH`,
+ * the user data directory, and the system directories.
+ */
+export const jupyterPath = (
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  home: string,
+): readonly string[] => [
+  ...(env["JUPYTER_PATH"] ?? "")
+    .split(path.delimiter)
+    .filter((dir) => dir !== "")
+    .map((dir) => dir.replace(/\/+$/, "")),
+  userDataDir(env, platform, home),
+  ...systemDataDirs,
+];
+
+/** The readable kernelspecs in `<dir>/kernels/`, by name. */
+const kernelspecsIn = async (dir: string): Promise<readonly Kernelspec[]> => {
+  const kernels = path.join(dir, "kernels");
+  const names = await fs.readdir(kernels).catch(() => [] as string[]);
+  const specs = await Promise.all(
+    names.toSorted().map((name) => readKernelspec(path.join(kernels, name)).catch(() => undefined)),
+  );
+  return specs.filter((spec) => spec !== undefined);
+};
+
+/**
+ * The kernelspecs of the data directories; of kernelspecs with the same
+ * name, the one in the earlier directory wins, as in Jupyter.
+ */
+export const findKernelspecs = async (dirs: readonly string[]): Promise<readonly Kernelspec[]> => {
+  const found = (await Promise.all(dirs.map(kernelspecsIn))).flat();
+  return found.filter((spec, i) => found.findIndex((s) => s.name === spec.name) === i);
+};
+
+/** The language of Lean kernelspecs. */
+export const leanLanguage = "lean4";
+
+/** The kernelspecs of Lean kernels. */
+export const leanKernelspecs = (specs: readonly Kernelspec[]): readonly Kernelspec[] =>
+  specs.filter((spec) => spec.language === leanLanguage);

@@ -92,12 +92,24 @@ description = "Run the VS Code extension tests against the built executables"
 depends = ["build", "vscode:build"]
 run = ["lake build zmq-echo wire-echo", "npm --prefix vscode test"]
 
+[tasks."vscode:package"]
+description = "Package the VS Code extension into vscode/leanpyter-<version>.vsix"
+depends = ["vscode:install"]
+dir = "vscode"
+run = "npm run package"
+
+[tasks."vscode:test:package"]
+description = "Run the VS Code extension tests against the installed .vsix"
+depends = ["build", "vscode:package"]
+dir = "vscode"
+run = "npm run test:package"
+
 [tasks.lint]
 description = "Check the GitHub Actions workflows and formatting"
 run = ["actionlint", "oxfmt --check {{vars.fmt_paths}}"]
 
 [tasks.fmt]
-description = "Format Markdown, TOML, and YAML files"
+description = "Format Markdown, TOML, YAML, JSON, and TypeScript files"
 run = "oxfmt {{vars.fmt_paths}}"
 
 [tasks.clean]

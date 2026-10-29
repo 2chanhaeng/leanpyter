@@ -44,3 +44,35 @@ jobs:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
       - run: mise run lint
+
+  vscode-lint:
+    name: Lint the VS Code extension
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: mise run vscode:lint
+
+  vscode-test:
+    name: Test the VS Code extension
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install libzmq and Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libzmq3-dev xvfb
+      - uses: jdx/mise-action@v5
+      - name: Cache Lean toolchain
+        uses: actions/cache@v6
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'mise.toml') }}
+      - name: Cache VS Code
+        uses: actions/cache@v6
+        with:
+          path: vscode/.vscode-test/vscode-*
+          key: vscode-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vscode/.vscode-test.json') }}
+      - run: mise run setup
+      - run: xvfb-run -a mise run vscode:test
+      - run: xvfb-run -a mise run vscode:test:package

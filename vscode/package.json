@@ -17,7 +17,10 @@
     "lint": "tsc && tsc -p src/webview",
     "test:integration": "npm run build && npm run build:tests && vscode-test",
     "test": "npm run test:unit && npm run test:integration",
-    "test:unit": "node --test \"test/unit/*.test.ts\""
+    "test:unit": "node --test \"test/unit/*.test.ts\"",
+    "vscode:prepublish": "npm run build",
+    "package": "vsce package --allow-missing-repository",
+    "test:package": "npm run build:tests && node test/package.ts"
   },
   "dependencies": {
     "zeromq": "6.8.0"

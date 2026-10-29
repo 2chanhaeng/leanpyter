@@ -1,7 +1,8 @@
 /**
  * A running kernel: its process and the client's sockets on its channels.
  * Replies and IOPub messages are matched to requests by the request's
- * `msg_id`.
+ * `msg_id`.  The connection file is removed once the kernel is ready, as no
+ * other client connects to it.
  */
 import { spawn } from "node:child_process";
 import * as fs from "node:fs/promises";
@@ -294,6 +295,7 @@ export const startKernel = async (spec: Kernelspec, options: StartOptions): Prom
   );
   try {
     const reply = await Promise.race([waitForReady(Date.now() + timeoutMs), exitedEarly]);
+    await fs.rm(connectionFile, { force: true });
     return kernel(reply.content);
   } catch (error) {
     kill();

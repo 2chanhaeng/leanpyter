@@ -1,11 +1,8 @@
-import * as os from "node:os";
-import * as path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import * as vscode from "vscode";
 import { serialized } from "./jupyter/async.ts";
-import { readKernelspec, userDataDir, type Kernelspec } from "./jupyter/kernelspec.ts";
 import type { Message } from "./jupyter/wire.ts";
-import { createController, type LeanController } from "./notebook/controller.ts";
+import { createController, notebookType, type LeanController } from "./notebook/controller.ts";
 import { cellDiagnostics } from "./notebook/diagnostics.ts";
 import {
   cellSelector,
@@ -15,30 +12,8 @@ import {
 } from "./notebook/editing.ts";
 import { selectEnvironment } from "./notebook/environments.ts";
 import { goalView, type GoalView } from "./notebook/goals.ts";
+import { isLeanNotebook, kernelspecs, noKernelspecMessage } from "./notebook/kernelspecs.ts";
 import type { Log, NotebookKernel } from "./notebook/notebookKernel.ts";
-
-/** Expands a leading `~` to the home directory. */
-const expandHome = (p: string): string =>
-  p === "~" || p.startsWith("~/") ? path.join(os.homedir(), p.slice(1)) : p;
-
-/** The kernelspec directory to use: the setting, else the user's `leanpyter` kernelspec. */
-const kernelspecDir = (): string => {
-  const setting = vscode.workspace.getConfiguration("leanpyter").get<string>("kernelspec", "");
-  return setting
-    ? expandHome(setting)
-    : path.join(userDataDir(process.env, process.platform, os.homedir()), "kernels", "leanpyter");
-};
-
-/** The kernelspecs to offer controllers for. */
-const kernelspecs = async (log: Log): Promise<readonly Kernelspec[]> => {
-  const dir = kernelspecDir();
-  try {
-    return [await readKernelspec(dir)];
-  } catch (error) {
-    log(`no kernelspec in ${dir}: ${(error as Error).message}`);
-    return [];
-  }
-};
 
 /** What the extension exposes to its tests. */
 export interface Api {
@@ -71,7 +46,13 @@ export const activate = async (context: vscode.ExtensionContext): Promise<Api> =
     goals.refresh();
   };
 
-  /** Replaces the controllers of kernelspecs that changed or went away. */
+  let warned = false;
+
+  /**
+   * Replaces the controllers of kernelspecs that changed or went away, and
+   * says how to install a kernelspec if there is none for an open Lean
+   * notebook.
+   */
   const refresh = serialized(async (): Promise<void> => {
     const specs = await kernelspecs(log);
     const kept = controllers.filter((c) => specs.some((s) => isDeepStrictEqual(s, c.spec)));
@@ -80,6 +61,11 @@ export const activate = async (context: vscode.ExtensionContext): Promise<Api> =
       .filter((s) => !kept.some((c) => isDeepStrictEqual(c.spec, s)))
       .map((s) => createController(s, { log, onExecuted }));
     controllers = [...kept, ...added];
+    if (specs.length > 0) warned = false;
+    else if (!warned && vscode.workspace.notebookDocuments.some(isLeanNotebook)) {
+      warned = true;
+      void vscode.window.showWarningMessage(noKernelspecMessage);
+    }
   });
 
   /** The active notebook and its Lean kernel, if it has one. */
@@ -106,6 +92,10 @@ export const activate = async (context: vscode.ExtensionContext): Promise<Api> =
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("leanpyter.kernelspec")) void refresh();
+    }),
+    // Kernelspecs installed while VS Code runs are found when a notebook opens.
+    vscode.workspace.onDidOpenNotebookDocument((notebook) => {
+      if (notebook.notebookType === notebookType) void refresh();
     }),
     { dispose: () => controllers.forEach((c) => c.dispose()) },
   );
