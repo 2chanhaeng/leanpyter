@@ -56,6 +56,28 @@ If libzmq lives somewhere unusual, set `LEANPYTER_ZMQ_PREFIX`, or
 `LEANPYTER_ZMQ_INCLUDE_DIR` and `LEANPYTER_ZMQ_LIB_DIR`, in
 _mise.local.toml_ and rebuild with `mise exec -- lake -R build`.
 
+## Using VS Code
+
+VS Code runs notebook cells only through an extension that provides
+kernels. The [Jupyter extension] finds the kernelspec that
+`install-kernel` writes and starts it directly, without Python or the
+`jupyter` command:
+
+1. Install the Jupyter extension (`ms-toolsai.jupyter`) and, for syntax
+   highlighting, the [Lean 4 extension] (`leanprover.lean4`). Without the
+   latter, cells are plain text.
+2. Run `mise run install-kernel`.
+3. Open an _.ipynb_ file, choose “Select Kernel”, then “Jupyter
+   Kernel...”, then “Lean 4”.
+
+The Jupyter extension asks kernels other than Python's for completions
+only when the setting `jupyter.enableKernelCompletions` is `true`. It does
+not show the kernel's hover with tactic goals, and the Lean 4 extension's
+infoview and diagnostics do not apply to notebook cells.
+
+[Jupyter extension]: https://marketplace.visualstudio.com/items?itemName=ms-toolsai.jupyter
+[Lean 4 extension]: https://marketplace.visualstudio.com/items?itemName=leanprover.lean4
+
 ## Using Lake projects and Mathlib
 
 At startup the kernel looks for a Lake project in the notebook's directory
