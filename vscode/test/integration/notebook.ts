@@ -21,13 +21,24 @@ export const ipynb = (cells: readonly string[]): string =>
     nbformat_minor: 5,
   });
 
+/** Temporary directories holding the notebooks of the tests. */
+const notebookDirs: string[] = [];
+
 /** Writes a notebook into a fresh temporary directory and shows it. */
 export const openNotebook = async (cells: readonly string[]): Promise<vscode.NotebookEditor> => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "leanpyter-test-"));
+  notebookDirs.push(dir);
   const file = path.join(dir, "test.ipynb");
   await fs.writeFile(file, ipynb(cells));
   const notebook = await vscode.workspace.openNotebookDocument(vscode.Uri.file(file));
   return vscode.window.showNotebookDocument(notebook);
+};
+
+/** Removes the notebooks written by `openNotebook`. */
+export const removeNotebooks = async (): Promise<void> => {
+  await Promise.all(
+    notebookDirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })),
+  );
 };
 
 /** Selects one of the extension's controllers for a notebook editor. */

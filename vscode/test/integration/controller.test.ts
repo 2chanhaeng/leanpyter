@@ -1,9 +1,10 @@
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
-import { openNotebook, outputText, runCells, selectKernel } from "./notebook.ts";
+import { openNotebook, outputText, removeNotebooks, runCells, selectKernel } from "./notebook.ts";
 
 suite("controller", () => {
   teardown(() => vscode.commands.executeCommand("workbench.action.closeAllEditors"));
+  suiteTeardown(removeNotebooks);
 
   test("cells of a Lean notebook are Lean 4", async () => {
     const editor = await openNotebook(["#eval 1"]);

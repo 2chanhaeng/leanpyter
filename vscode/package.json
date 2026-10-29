@@ -16,7 +16,8 @@
     "build:tests": "rm -rf out && esbuild \"test/integration/*.test.ts\" --bundle --platform=node --format=cjs --target=node24 --external:vscode --sourcemap --outdir=out/integration --out-extension:.js=.cjs",
     "lint": "tsc",
     "test:integration": "npm run build:tests && vscode-test",
-    "test": "npm run test:integration"
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "node --test \"test/unit/*.test.ts\""
   },
   "dependencies": {
     "zeromq": "6.8.0"
