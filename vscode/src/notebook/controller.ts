@@ -24,8 +24,12 @@ export interface LeanController extends vscode.Disposable {
 /** What controllers report to the rest of the extension. */
 export interface ControllerHooks {
   readonly log: Log;
-  /** Called with each cell's execute reply, or `undefined` if there was none. */
-  readonly onExecuted?: (cell: vscode.NotebookCell, reply: Message | undefined) => void;
+  /** Called with each cell's execute reply, or `undefined` if there was none, and its code. */
+  readonly onExecuted?: (
+    cell: vscode.NotebookCell,
+    reply: Message | undefined,
+    code: string,
+  ) => void;
 }
 
 /** The kernelspec name a notebook was saved with, if any. */
@@ -54,7 +58,7 @@ export const createController = (spec: Kernelspec, hooks: ControllerHooks): Lean
       notebook,
       controller,
       log: hooks.log,
-      onExecuted: (cell, reply) => hooks.onExecuted?.(cell, reply),
+      onExecuted: (cell, reply, code) => hooks.onExecuted?.(cell, reply, code),
     });
     kernels.set(notebook, created);
     return created;

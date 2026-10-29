@@ -197,3 +197,38 @@ def test_user_expressions_skipped_after_failure(kc: BlockingKernelClient) -> Non
     reply, _ = run(kc, "#check undefinedName", user_expressions={"one": "1"}, stop_on_error=False)
     assert reply["status"] == "error"
     assert "user_expressions" not in reply
+
+
+def diagnostics(kc: BlockingKernelClient, code: str) -> list[dict]:
+    """Executes code; returns the diagnostics in the reply's metadata."""
+    reply = kc.execute_interactive(code, timeout=TIMEOUT_S, output_hook=lambda _: None)
+    return reply["metadata"]["leanpyter"]["diagnostics"]
+
+
+def test_diagnostics_in_reply_metadata(kc: BlockingKernelClient) -> None:
+    error, info = diagnostics(kc, 'def diagBad : Nat := "no"\n#eval 7')
+    assert error["severity"] == "error"
+    assert (error["start"], error["end"]) == ({"line": 0, "column": 21}, {"line": 0, "column": 25})
+    assert error["message"].startswith("Type mismatch")
+    assert info == {
+        "severity": "information",
+        "start": {"line": 1, "column": 0},
+        "end": {"line": 1, "column": 5},
+        "message": "7",
+    }
+
+
+def test_diagnostics_include_warnings(kc: BlockingKernelClient) -> None:
+    (warning,) = diagnostics(kc, "def unusedArg (x : Nat) : Nat := 1")
+    assert warning["severity"] == "warning"
+    assert warning["start"] == {"line": 0, "column": 15}
+
+
+def test_diagnostic_columns_count_code_points(kc: BlockingKernelClient) -> None:
+    (error,) = diagnostics(kc, "#check 𝔽x")
+    assert (error["start"], error["end"]) == ({"line": 0, "column": 7}, {"line": 0, "column": 9})
+
+
+def test_diagnostics_keep_line_numbers_after_a_magic(kc: BlockingKernelClient) -> None:
+    (error,) = diagnostics(kc, '%env\ndef diagMagic : Nat := "s"')
+    assert error["start"] == {"line": 1, "column": 23}

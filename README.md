@@ -117,6 +117,10 @@ mise run install-kernel --name lean-mathlib --project ~/src/my-mathlib-project
 - A failing or interrupted cell aborts the cells already queued behind
   it, as in IPython, unless the frontend sends `stop_on_error: false`.
 
+- Execute replies list the cell's messages with their positions in
+  `metadata.leanpyter.diagnostics`, for editors that mark them in the
+  cell. Lines and columns start at 0, and columns count code points.
+
 - Interrupting a cell stops the elaborator, tactics such as `decide`, and
   the kernel checker. Compiled `#eval` code, such as a non-terminating
   `partial def`, cannot be interrupted. After three seconds the kernel

@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import { serialized } from "./jupyter/async.ts";
 import { readKernelspec, userDataDir, type Kernelspec } from "./jupyter/kernelspec.ts";
 import { createController, type LeanController } from "./notebook/controller.ts";
+import { cellDiagnostics } from "./notebook/diagnostics.ts";
 import { selectEnvironment } from "./notebook/environments.ts";
 import type { Log, NotebookKernel } from "./notebook/notebookKernel.ts";
 
@@ -35,6 +36,7 @@ const kernelspecs = async (log: Log): Promise<readonly Kernelspec[]> => {
 export const activate = async (context: vscode.ExtensionContext): Promise<void> => {
   const channel = vscode.window.createOutputChannel("leanpyter", { log: true });
   const log: Log = (text) => channel.info(text.trimEnd());
+  const diagnostics = cellDiagnostics();
   let controllers: readonly LeanController[] = [];
 
   /** Replaces the controllers of kernelspecs that changed or went away. */
@@ -44,7 +46,7 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
     controllers.filter((c) => !kept.includes(c)).forEach((c) => c.dispose());
     const added = specs
       .filter((s) => !kept.some((c) => isDeepStrictEqual(c.spec, s)))
-      .map((s) => createController(s, { log }));
+      .map((s) => createController(s, { log, onExecuted: diagnostics.update }));
     controllers = [...kept, ...added];
   });
 
@@ -57,6 +59,7 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 
   context.subscriptions.push(
     channel,
+    diagnostics,
     vscode.commands.registerCommand("leanpyter.refreshKernelspecs", refresh),
     vscode.commands.registerCommand("leanpyter.restartKernel", () => active()?.kernel.restart()),
     vscode.commands.registerCommand("leanpyter.interruptKernel", () =>

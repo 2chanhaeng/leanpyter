@@ -23,8 +23,12 @@ export interface NotebookKernelOptions {
   readonly notebook: vscode.NotebookDocument;
   readonly controller: vscode.NotebookController;
   readonly log: Log;
-  /** Called with each cell's execute reply, or `undefined` if there was none. */
-  readonly onExecuted?: (cell: vscode.NotebookCell, reply: Message | undefined) => void;
+  /** Called with each cell's execute reply, or `undefined` if there was none, and its code. */
+  readonly onExecuted?: (
+    cell: vscode.NotebookCell,
+    reply: Message | undefined,
+    code: string,
+  ) => void;
 }
 
 /** The kernel of one notebook. */
@@ -152,13 +156,14 @@ export const notebookKernel = (options: NotebookKernelOptions): NotebookKernel =
     execution.start(Date.now());
     await execution.clearOutput();
     const writer = outputWriter(execution);
+    const code = cell.document.getText();
     const kernel = await start().catch((error: unknown) => error as Error);
     try {
       if (kernel instanceof Error) throw kernel;
       const request = kernel.request(
         "shell",
         "execute_request",
-        executeContent(cell.document.getText()),
+        executeContent(code),
         writer.write,
       );
       const [reply] = await Promise.all([request.reply, request.idle]);
@@ -166,14 +171,14 @@ export const notebookKernel = (options: NotebookKernelOptions): NotebookKernel =
       const { status, execution_count: count } = reply.content;
       if (typeof count === "number" && status !== "aborted") execution.executionOrder = count;
       execution.end(status === "ok" ? true : status === "aborted" ? undefined : false, Date.now());
-      options.onExecuted?.(cell, reply);
+      options.onExecuted?.(cell, reply, code);
       return status === "ok";
     } catch (error) {
       await writer.flush();
       const reason = kernel instanceof Error ? undefined : stopped.get(kernel);
       await execution.appendOutput(clientErrorOutput(reason ?? error));
       execution.end(false, Date.now());
-      options.onExecuted?.(cell, undefined);
+      options.onExecuted?.(cell, undefined, code);
       return false;
     }
   };

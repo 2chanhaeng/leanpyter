@@ -94,19 +94,31 @@ def evalUserExpressions (exprs : Array (String × Except String String))
       return (name, userExpressionResult outputs)
   return Json.mkObj results.toList
 
-/-- Builds the execute reply, publishing an `error` output when needed. -/
+/-- What running a request's code produced for its reply. -/
+structure CodeOutcome where
+  /-- The error to report: its name, value, and traceback. -/
+  failure : Option (String × String × Array String) := none
+  userResults : Json := Json.mkObj []
+  /-- The code's messages as diagnostics. -/
+  diagnostics : Array Json := #[]
+
+/--
+Builds the execute reply, publishing an `error` output when needed.  The
+diagnostics go into the reply's metadata.
+-/
 def finishExecution (k : Context) (msg : Message) (silent : Bool) (count : Nat)
-    (failure : Option (String × String × Array String)) (userResults : Json := Json.mkObj []) :
-    IO (Option Reply) := do
+    (outcome : CodeOutcome) : IO (Option Reply) := do
   let countField := ("execution_count", toJson count)
-  match failure with
+  let metadata := diagnosticsMetadata outcome.diagnostics
+  match outcome.failure with
   | none =>
-    return okReply "execute_reply" [countField, ("payload", Json.arr #[]),
-      ("user_expressions", userResults)]
+    return some { msgType := "execute_reply", metadata
+                  content := Json.mkObj [("status", "ok"), countField, ("payload", Json.arr #[]),
+                    ("user_expressions", outcome.userResults)] }
   | some (ename, evalue, traceback) =>
     let fields := errorFields ename evalue traceback
     unless silent do k.publish msg "error" (Json.mkObj fields)
-    return some { msgType := "execute_reply"
+    return some { msgType := "execute_reply", metadata
                   content := Json.mkObj (("status", "error") :: countField :: fields) }
 
 /-- Describes the stored environments for `%env`. -/
@@ -177,11 +189,10 @@ partial def awaitCell (k : Context) (msg : Message) (silent : Bool) (tk : IO.Can
 Elaborates Lean code on a dedicated thread with a fresh cancellation token
 registered for `interrupt_request`, then evaluates the request's user
 expressions if the code succeeded.  Returns the error to report, if any,
-and the user expression results.
+the user expression results, and the code's diagnostics.
 -/
 def runCode (k : Context) (msg : Message) (silent : Bool) (snapshot? : Option Nat)
-    (code : String) :
-    IO (Option (String × String × Array String) × Json) := do
+    (code : String) : IO CodeOutcome := do
   let tk ← IO.CancelToken.new
   k.currentCancel.set (some tk)
   let engine ← k.engine.get
@@ -198,9 +209,11 @@ def runCode (k : Context) (msg : Message) (silent : Bool) (snapshot? : Option Na
   let (result, userResults) ← try awaitCell k msg silent tk task finally k.currentCancel.set none
   k.engine.modify fun s => (s.commit snapshot? result.state).recordInput code result.base
   let errors := errorLines (← result.messages.mapM renderMessage)
-  if result.cancelled then
-    return (some (interruptedName, interruptedText, errors.push interruptedText), userResults)
-  return (errors[0]?.map fun first => (leanErrorName, first, errors), userResults)
+  let diagnostics ← result.messages.mapM diagnostic
+  let failure := if result.cancelled then
+      some (interruptedName, interruptedText, errors.push interruptedText)
+    else errors[0]?.map fun first => (leanErrorName, first, errors)
+  return { failure, userResults, diagnostics }
 
 /-- The reply to an execute request aborted after an earlier failure. -/
 def abortedReply : Reply :=
@@ -237,18 +250,18 @@ def execute : Handler := fun k msg => do
   unless silent do
     k.publish msg "execute_input" (Json.mkObj [("code", code), ("execution_count", count)])
     publishOutputs k msg ((← k.notices.modifyGet (·, #[])).map .stderr)
-  let noResults := Json.mkObj []
-  let (failure, userResults) ← match Magic.split code with
+  let outcome : CodeOutcome ← match Magic.split code with
     | none => runCode k msg silent snapshot? code
-    | some (.error e, _) => pure (some (leanErrorName, e, #[e]), noResults)
+    | some (.error e, _) => pure { failure := some (leanErrorName, e, #[e]) }
     | some (.ok magic, rest) => do
       match ← applyMagic k magic with
-      | .error e => pure (some (leanErrorName, e, #[e]), noResults)
+      | .error e => pure { failure := some (leanErrorName, e, #[e]) }
       | .ok text =>
         unless silent do publishOutputs k msg #[.stdout text]
-        if rest.trimAscii.isEmpty then pure (none, ← runUserExpressions k msg silent)
+        if rest.trimAscii.isEmpty then pure { userResults := ← runUserExpressions k msg silent }
         else runCode k msg silent snapshot? rest
-  if failure.isSome && !silent && contentD msg "stop_on_error" true then k.abortQueued.set true
-  finishExecution k msg silent count failure userResults
+  if outcome.failure.isSome && !silent && contentD msg "stop_on_error" true then
+    k.abortQueued.set true
+  finishExecution k msg silent count outcome
 
 end Leanpyter.Kernel

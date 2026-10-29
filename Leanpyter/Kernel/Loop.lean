@@ -38,7 +38,7 @@ def dispatch (k : Context) (channel : String) (handler : Handler) (sock : Zmq.So
       pure (some (failureReply msg e))
     beforeReply
     if let some r := reply? then
-      sock.sendMultipart (k.session.encode (← k.session.reply msg r.msgType r.content))
+      sock.sendMultipart (k.session.encode (← k.session.reply msg r.msgType r.content r.metadata))
 
 /-- Decodes a request, rejects replays, and dispatches it. -/
 def handleRequest (k : Context) (channel : String) (handlers : List (String × Handler))

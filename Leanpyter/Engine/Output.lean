@@ -1,4 +1,5 @@
 import Lean.Message
+import Lean.Data.Json
 
 /-!
 # Rendering Lean messages
@@ -10,6 +11,10 @@ Maps Lean's messages to Jupyter outputs:
 * errors → collected into a single `error` output and an error reply.
 
 Positions are relative to the cell: lines start at 1, columns at 1.
+
+The messages are also described as diagnostics in the execute reply's
+metadata, under `leanpyter.diagnostics`, for frontends that mark them in the
+cell.  There, lines and columns start at 0 and columns count code points.
 -/
 
 namespace Leanpyter.Engine
@@ -38,6 +43,31 @@ def renderMessage (m : Message) : IO Output := do
     | .information => .stdout (withNewline text)
     | .warning => .stderr (withNewline s!"{positionText m}: warning: {text}")
     | .error => .error s!"{positionText m}: error: {text.trimAsciiEnd.copy}"
+
+/-- The name of a severity in diagnostics. -/
+def severityName : MessageSeverity → String
+  | .information => "information"
+  | .warning => "warning"
+  | .error => "error"
+
+/-- A position in diagnostics: line and column, both 0-based. -/
+def positionJson (p : Position) : Json :=
+  Json.mkObj [("line", toJson (p.line - 1)), ("column", toJson p.column)]
+
+/--
+A message as a diagnostic: its severity, start and end, and text.  A message
+without an end position ends where it starts.
+-/
+def diagnostic (m : Message) : IO Json := do
+  return Json.mkObj [
+    ("severity", severityName m.severity),
+    ("start", positionJson m.pos),
+    ("end", positionJson (m.endPos.getD m.pos)),
+    ("message", (← m.data.toString).trimAsciiEnd.copy)]
+
+/-- Reply metadata carrying diagnostics. -/
+def diagnosticsMetadata (diagnostics : Array Json) : Json :=
+  Json.mkObj [("leanpyter", Json.mkObj [("diagnostics", Json.arr diagnostics)])]
 
 /-- Concatenates consecutive stream outputs of the same kind. -/
 def coalesce (outputs : Array Output) : Array Output :=

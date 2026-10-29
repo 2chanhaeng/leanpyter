@@ -13,10 +13,11 @@ namespace Leanpyter.Kernel
 open Lean (Json toJson)
 open Leanpyter.Protocol
 
-/-- The reply to send for a request: its message type and content. -/
+/-- The reply to send for a request: its message type, content, and metadata. -/
 structure Reply where
   msgType : String
   content : Json
+  metadata : Json := Json.mkObj []
 
 /-- A request handler.  `none` means no reply is sent. -/
 abbrev Handler := Context → Message → IO (Option Reply)
