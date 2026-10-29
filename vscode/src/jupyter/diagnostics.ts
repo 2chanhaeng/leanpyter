@@ -51,7 +51,3 @@ export const replyDiagnostics = (metadata: JsonObject): readonly KernelDiagnosti
   const diagnostics = (metadata["leanpyter"] as { diagnostics?: unknown } | undefined)?.diagnostics;
   return Array.isArray(diagnostics) ? diagnostics.filter(isDiagnostic) : [];
 };
-
-/** The UTF-16 offset, as VS Code counts columns, of a code point offset in a line. */
-export const utf16Column = (line: string, codePoints: number): number =>
-  Array.from(line).slice(0, codePoints).join("").length;

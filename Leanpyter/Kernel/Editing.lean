@@ -93,19 +93,35 @@ def withSpeculationBudget (k : Context) (fallback : α) (act : IO.CancelToken �
       return fallback
   finally k.currentCancel.set none
 
-/-- Answers `inspect_request` with hover information and goals. -/
+/-- The MIME type of the goals in `inspect_reply`: `{"goals": [...]}` of `Engine.goalJson`. -/
+def goalsMime : String := "application/vnd.leanpyter.goals+json"
+
+/--
+Answers `inspect_request` with hover information and goals as Markdown and,
+in a tactic proof, with the goals as JSON.
+-/
 def inspect : Handler := fun k msg => do
   let code := contentD msg "code" ""
   let cursor := contentD msg "cursor_pos" code.length
   let base ← inspectionBase k code
   let found? ← withSpeculationBudget k none (Engine.inspect code cursor base <| some ·)
   let data := match found? with
-    | some md => Json.mkObj [("text/markdown", md), ("text/plain", md)]
+    | some found =>
+      let text : List (String × Json) := [("text/markdown", found.markdown), ("text/plain", found.markdown)]
+      Json.mkObj <| text ++ found.goals?.toList.map fun goals =>
+        (goalsMime, Json.mkObj [("goals", Json.arr goals)])
     | none => Json.mkObj []
   return okReply "inspect_reply" [
     ("found", found?.isSome), ("data", data), ("metadata", Json.mkObj [])]
 
-/-- Answers `complete_request` with the language server's completions. -/
+/-- A candidate in `metadata.leanpyter.items`: its LSP `CompletionItemKind` and type, or `null`. -/
+def candidateJson (c : Engine.Candidate) : Json :=
+  Json.mkObj [("label", c.label), ("kind", toJson c.kind?), ("detail", toJson c.detail?)]
+
+/--
+Answers `complete_request` with the language server's completions.  The
+reply's `metadata.leanpyter.items` describes each match, in the same order.
+-/
 def complete : Handler := fun k msg => do
   let code := contentD msg "code" ""
   let cursor := contentD msg "cursor_pos" code.length
@@ -113,7 +129,7 @@ def complete : Handler := fun k msg => do
   let (candidates, start, stop) ← withSpeculationBudget k (#[], cursor, cursor)
     (Engine.complete code cursor base <| some ·)
   return okReply "complete_reply" [
-    ("matches", toJson candidates), ("cursor_start", start), ("cursor_end", stop),
-    ("metadata", Json.mkObj [])]
+    ("matches", toJson (candidates.map (·.label))), ("cursor_start", start), ("cursor_end", stop),
+    ("metadata", Json.mkObj [("leanpyter", Json.mkObj [("items", Json.arr (candidates.map candidateJson))])])]
 
 end Leanpyter.Kernel

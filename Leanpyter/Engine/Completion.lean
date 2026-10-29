@@ -8,7 +8,9 @@ import Leanpyter.Engine.Cursor
 Answers `complete_request` with the language server's completion engine.
 Its results are neither filtered nor sorted, since editors do fuzzy
 matching on their side, so the kernel filters them by the identifier
-prefix before the cursor.
+prefix before the cursor.  Like the language server, the engine leaves the
+candidates' types to be resolved on request; the kernel resolves them for
+the first `maxResolved` candidates.
 -/
 
 namespace Leanpyter.Engine
@@ -44,14 +46,42 @@ def refreshCompletionCache (env : Environment) : IO Unit := do
     Completion.eligibleHeaderDeclsMutex.atomically (set (none : Option Completion.EligibleHeaderDecls))
     completionHeader.set modules
 
-/-- Orders candidates: shorter names first, then alphabetically. -/
-def rankCandidates (labels : Array String) : Array String :=
-  let sorted := labels.qsort fun a b => a.length < b.length || (a.length == b.length && a < b)
-  sorted.foldl (init := #[]) fun acc l => if acc.back? == some l then acc else acc.push l
+/-- The most candidates whose type is resolved. -/
+def maxResolved : Nat := 50
+
+/-- A completion candidate. -/
+structure Candidate where
+  label : String
+  kind? : Option Lsp.CompletionItemKind := none
+  /-- The candidate's type, if it was resolved. -/
+  detail? : Option String := none
+
+/--
+Orders items by label: shorter labels first, then alphabetically, keeping
+the first item of each label.
+-/
+def rankCandidates (items : Array α) (label : α → String) : Array α :=
+  let sorted := items.qsort fun a b =>
+    (label a).length < (label b).length || ((label a).length == (label b).length && label a < label b)
+  sorted.foldl (init := #[]) fun acc i =>
+    if acc.back?.any (label · == label i) then acc else acc.push i
+
+/--
+The type of a completion item, resolved as the language server does on
+`completionItem/resolve`; `none` if it cannot be.
+-/
+def resolveDetail (fileMap : FileMap) (pos : String.Pos.Raw) (cmd : Syntax) (tree : InfoTree)
+    (item : Lsp.ResolvableCompletionItem) : IO (Option String) := do
+  if item.detail?.isSome then return item.detail?
+  let some { id? := some id, cPos? := some cPos, .. } := item.data? | return none
+  try
+    let resolved ← Completion.resolveCompletionItem? fileMap pos cmd tree { label := item.label } id cPos
+    return resolved.detail?
+  catch _ => return none
 
 /-- Completion candidates for the cursor: `(matches, start, end)` in code points. -/
 def complete (code : String) (cursor : Nat) (base : Command.State)
-    (cancelTk? : Option IO.CancelToken := none) : IO (Array String × Nat × Nat) := do
+    (cancelTk? : Option IO.CancelToken := none) : IO (Array Candidate × Nat × Nat) := do
   let cursor := min cursor code.length
   let (normalized, normCursor) := normalizeInput code cursor
   let prefix_ := lastComponent (identifierBefore normalized normCursor)
@@ -64,10 +94,15 @@ def complete (code : String) (cursor : Nat) (base : Command.State)
   let tk ← RequestCancellationToken.new
   let found ← CancellableM.run tk <|
     Completion.find? "file:///cell.lean" (fileMap.utf8PosToLspPos pos) fileMap pos cmd.stx tree {}
-  let labels : Array String := match found with
-    | .ok list => list.items.map (·.label)
+  let items := match found with
+    | .ok list => list.items
     | .error _ => #[]
-  let candidates := rankCandidates (labels.filter (·.startsWith prefix_))
-  return (candidates.extract 0 maxMatches, start, cursor)
+  let ranked := (rankCandidates (items.filter (·.label.startsWith prefix_)) (·.label)).extract 0 maxMatches
+  let candidates ← ranked.mapIdxM fun i item => do
+    let detail? ← if i < maxResolved && !(← isCancelled cancelTk?) then
+        resolveDetail fileMap pos cmd.stx tree item
+      else pure item.detail?
+    return { label := item.label, kind? := item.kind?, detail? : Candidate }
+  return (candidates, start, cursor)
 
 end Leanpyter.Engine

@@ -232,3 +232,42 @@ def test_diagnostic_columns_count_code_points(kc: BlockingKernelClient) -> None:
 def test_diagnostics_keep_line_numbers_after_a_magic(kc: BlockingKernelClient) -> None:
     (error,) = diagnostics(kc, '%env\ndef diagMagic : Nat := "s"')
     assert error["start"] == {"line": 1, "column": 23}
+
+
+GOALS_MIME: str = "application/vnd.leanpyter.goals+json"
+
+
+def test_inspect_reply_has_goals_as_json(kc: BlockingKernelClient) -> None:
+    code = "example (n : Nat) : n + 0 = n := by\n  simp"
+    msg_id = kc.inspect(code, cursor_pos=code.index("simp"))
+    data = replies_to(kc, (msg_id,))[msg_id]["data"]
+    assert "⊢ n + 0 = n" in data["text/plain"]
+    assert data[GOALS_MIME] == {
+        "goals": [
+            {
+                "name": None,
+                "hypotheses": [{"names": ["n"], "type": "Nat", "value": None}],
+                "prefix": "⊢ ",
+                "target": "n + 0 = n",
+            }
+        ]
+    }
+
+
+def test_inspect_reply_outside_tactics_has_no_goals(kc: BlockingKernelClient) -> None:
+    msg_id = kc.inspect("#check Nat.succ", cursor_pos=len("#check Nat.su"))
+    data = replies_to(kc, (msg_id,))[msg_id]["data"]
+    assert "Nat.succ" in data["text/markdown"]
+    assert GOALS_MIME not in data
+
+
+def test_complete_reply_describes_matches(kc: BlockingKernelClient) -> None:
+    run(kc, "def completionTarget (n : Nat) : Nat := n")
+    code = "#eval completionTar"
+    msg_id = kc.complete(code, cursor_pos=len(code))
+    reply = replies_to(kc, (msg_id,))[msg_id]
+    assert reply["matches"] == ["completionTarget"]
+    # 3 is the LSP CompletionItemKind of functions.
+    assert reply["metadata"]["leanpyter"]["items"] == [
+        {"label": "completionTarget", "kind": 3, "detail": "Nat → Nat"}
+    ]

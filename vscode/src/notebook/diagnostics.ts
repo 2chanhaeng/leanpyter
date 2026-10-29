@@ -5,11 +5,11 @@
 import * as vscode from "vscode";
 import {
   replyDiagnostics,
-  utf16Column,
   type CellPosition,
   type KernelDiagnostic,
   type Severity,
 } from "../jupyter/diagnostics.ts";
+import { utf16Offset } from "../jupyter/offsets.ts";
 import type { Message } from "../jupyter/wire.ts";
 
 /** The VS Code severity of a kernel severity. */
@@ -22,7 +22,7 @@ const severities: Readonly<Record<Severity, vscode.DiagnosticSeverity>> = {
 /** A cell position in a document, clamped to its lines. */
 const toPosition = (document: vscode.TextDocument, p: CellPosition): vscode.Position => {
   const line = Math.min(p.line, document.lineCount - 1);
-  return new vscode.Position(line, utf16Column(document.lineAt(line).text, p.column));
+  return new vscode.Position(line, utf16Offset(document.lineAt(line).text, p.column));
 };
 
 /** A kernel diagnostic in a cell document. */

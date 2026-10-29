@@ -55,7 +55,7 @@ def cursorChecks : Array String :=
     ++ checkEq "no prefix" (identifierBefore "#check (" 8) ""
     ++ checkEq "crlf" (normalizeInput "a\r\nb" 4) ("a\nb", 3)
     ++ checkEq "clamped" (normalizeInput "ab" 50) ("ab", 2)
-    ++ checkEq "ranking" (rankCandidates #["sup", "sum_comm", "sum", "sup"]) #["sum", "sup", "sum_comm"]
+    ++ checkEq "ranking" (rankCandidates #["sup", "sum_comm", "sum", "sup"] id) #["sum", "sup", "sum_comm"]
 
 /-- A base state with one definition. -/
 def baseState : IO Command.State := do
@@ -90,17 +90,29 @@ def engineChecks : IO (Array String) := do
   let lean ← runCell "import Lean" none
   let (exprs, _, _) ← complete "#check Lean.Exp" 15 lean.state
   let (initOnly, _, _) ← complete "#check Lean.Exp" 15 st
-  return check (hover.any (·.contains "double (n : Nat) : Nat")) s!"hover: {hover}"
-    ++ check (hoverAfter.any (·.contains "double (n : Nat) : Nat")) s!"hover after: {hoverAfter}"
-    ++ check (hoverBeforeOp.any (·.contains "Nat.succ (n : Nat) : Nat"))
-      s!"hover before an operator: {hoverBeforeOp}"
-    ++ check (goals.any (·.contains "⊢ 2 * a = 2 * a")) s!"goals: {goals}"
-    ++ checkEq "completion" names #["double"]
+  let md (i : Option Inspection) := i.map (·.markdown)
+  let goal := goals.bind (·.goals?) |>.bind (·[0]?)
+  let labels (cs : Array Candidate) := cs.map (·.label)
+  return check ((md hover).any (·.contains "double (n : Nat) : Nat")) s!"hover: {md hover}"
+    ++ check ((md hoverAfter).any (·.contains "double (n : Nat) : Nat"))
+      s!"hover after: {md hoverAfter}"
+    ++ check ((md hoverBeforeOp).any (·.contains "Nat.succ (n : Nat) : Nat"))
+      s!"hover before an operator: {md hoverBeforeOp}"
+    ++ check ((md goals).any (·.contains "⊢ 2 * a = 2 * a")) s!"goals: {md goals}"
+    ++ checkEq "goal" (goal.map (·.compress)) (some <| Json.compress <| Json.mkObj [
+      ("name", Json.null),
+      ("hypotheses", Json.arr #[Json.mkObj [
+        ("names", toJson #["a"]), ("type", "Nat"), ("value", Json.null)]]),
+      ("prefix", "⊢ "), ("target", "2 * a = 2 * a")])
+    ++ check ((md hover).isSome && (hover.bind (·.goals?)).isNone) "goals outside a tactic proof"
+    ++ checkEq "completion" (labels names) #["double"]
+    ++ checkEq "completion detail" (names.map (·.detail?)) #[some "Nat → Nat"]
+    ++ checkEq "completion kind" (names.map (·.kind?)) #[some .function]
     ++ checkEq "completion range" (start, stop) (6, 9)
-    ++ check (tactics.contains "trivial") s!"tactic completion: {tactics}"
-    ++ check (crlf.any (·.contains "double")) s!"hover with CRLF: {crlf}"
-    ++ check (exprs.contains "Expr") s!"completion after import: {exprs.size} candidates"
-    ++ check (!initOnly.contains "Expr") "completion cache not refreshed after imports changed"
+    ++ check ((labels tactics).contains "trivial") s!"tactic completion: {labels tactics}"
+    ++ check ((md crlf).any (·.contains "double")) s!"hover with CRLF: {md crlf}"
+    ++ check ((labels exprs).contains "Expr") s!"completion after import: {exprs.size} candidates"
+    ++ check (!(labels initOnly).contains "Expr") "completion cache not refreshed after imports changed"
 
 /-- An executed cell is inspected on the state it ran on. -/
 def inspectionBaseChecks : IO (Array String) := do
@@ -110,7 +122,8 @@ def inspectionBaseChecks : IO (Array String) := do
   let hover ← match s.inspectionBase? "def triple (n : Nat) := 3 * n" with
     | some base => inspect "def triple (n : Nat) := 3 * n" 5 base
     | none => pure none
-  return check (hover.any (·.contains "triple (n : Nat) : Nat")) s!"re-inspected cell: {hover}"
+  return check (hover.any (·.markdown.contains "triple (n : Nat) : Nat"))
+      s!"re-inspected cell: {hover.map (·.markdown)}"
     ++ check ((s.inspectionBase? "#eval 1").isSome) "other code uses the current state"
 
 /-- The first cell and import cells are inspected on the state after their imports. -/
@@ -121,8 +134,11 @@ def importBaseChecks : IO (Array String) := do
   let imports := "import Lean\n#check Lean.Elab.Command.elabCommand"
   let importResult ← runCell imports (some (← baseState))
   let hover ← inspect imports (imports.length - 3) importResult.base
-  return check (goals.any (·.contains "**Goals:** no goals")) s!"first cell goals: {goals}"
-    ++ check (hover.any (·.contains "elabCommand")) s!"import cell hover: {hover}"
+  return check (goals.any (·.markdown.contains "**Goals:** no goals"))
+      s!"first cell goals: {goals.map (·.markdown)}"
+    ++ checkEq "no goals as JSON" (goals.bind (·.goals?) |>.map (·.size)) (some 0)
+    ++ check (hover.any (·.markdown.contains "elabCommand"))
+      s!"import cell hover: {hover.map (·.markdown)}"
 
 /-- All editing tests. -/
 def suite : Suite where

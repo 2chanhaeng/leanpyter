@@ -12,9 +12,9 @@
   "type": "module",
   "main": "./dist/extension.cjs",
   "scripts": {
-    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node24 --external:vscode --external:zeromq --sourcemap --outfile=dist/extension.cjs",
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node24 --external:vscode --external:zeromq --sourcemap --outfile=dist/extension.cjs && esbuild src/webview/goals.ts --bundle --platform=browser --format=iife --target=es2022 --sourcemap --outfile=dist/webview/goals.js",
     "build:tests": "rm -rf out && esbuild \"test/integration/*.test.ts\" test/integration/setup.ts --bundle --platform=node --format=cjs --target=node24 --external:vscode --sourcemap --outdir=out/integration --out-extension:.js=.cjs",
-    "lint": "tsc",
+    "lint": "tsc && tsc -p src/webview",
     "test:integration": "npm run build && npm run build:tests && vscode-test",
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "node --test \"test/unit/*.test.ts\""
@@ -109,6 +109,16 @@
           "command": "leanpyter.restartKernel",
           "when": "notebookKernel =~ /^leanpyter\\.leanpyter\\//",
           "group": "navigation/execute@1"
+        }
+      ]
+    },
+    "views": {
+      "explorer": [
+        {
+          "type": "webview",
+          "id": "leanpyter.goals",
+          "name": "Lean Goals",
+          "when": "config.leanpyter.goalView.enabled"
         }
       ]
     }

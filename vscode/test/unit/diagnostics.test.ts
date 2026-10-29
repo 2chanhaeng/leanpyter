@@ -1,6 +1,7 @@
 import * as assert from "node:assert/strict";
 import { suite, test } from "node:test";
-import { replyDiagnostics, utf16Column } from "../../src/jupyter/diagnostics.ts";
+import { replyDiagnostics } from "../../src/jupyter/diagnostics.ts";
+import { codePointOffset, utf16Offset } from "../../src/jupyter/offsets.ts";
 
 suite("diagnostics", () => {
   test("well-formed diagnostics are read from the reply metadata", () => {
@@ -19,10 +20,12 @@ suite("diagnostics", () => {
     assert.deepEqual(replyDiagnostics({}), []);
   });
 
-  test("code point columns become UTF-16 columns", () => {
-    assert.equal(utf16Column("#check 𝔽x", 7), 7);
-    assert.equal(utf16Column("#check 𝔽x", 9), 10);
-    assert.equal(utf16Column("λ x", 3), 3);
-    assert.equal(utf16Column("ab", 5), 2);
+  test("code point offsets and UTF-16 offsets convert into each other", () => {
+    assert.equal(utf16Offset("#check 𝔽x", 7), 7);
+    assert.equal(utf16Offset("#check 𝔽x", 9), 10);
+    assert.equal(utf16Offset("λ x", 3), 3);
+    assert.equal(utf16Offset("ab", 5), 2);
+    assert.equal(codePointOffset("#check 𝔽x", 10), 9);
+    assert.equal(codePointOffset("#check 𝔽x", 7), 7);
   });
 });
