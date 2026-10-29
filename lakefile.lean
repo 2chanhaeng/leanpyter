@@ -38,6 +38,8 @@ def zmqLibrary : FilePath := run_io do
 
 package leanpyter where
   version := v!"0.1.0"
+  license := "MIT"
+  licenseFiles := #["LICENSE"]
   description := "A Jupyter kernel for Lean 4, written in Lean 4"
   moreLinkArgs := #[zmqLibrary.toString]
 

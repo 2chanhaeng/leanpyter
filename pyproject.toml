@@ -3,6 +3,7 @@ name = "leanpyter-dev"
 version = "0.0.0"
 description = "Development dependencies for the leanpyter Jupyter kernel"
 requires-python = ">=3.13"
+license = "MIT"
 dependencies = []
 
 [dependency-groups]

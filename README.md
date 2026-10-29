@@ -156,3 +156,7 @@ Source layout:
 - _Tests/_: Lean unit tests; _Tests/protocol/_: pytest suites.
 
 [jupyter_kernel_test]: https://github.com/jupyter/jupyter_kernel_test
+
+## License
+
+leanpyter is distributed under the [MIT License](LICENSE).
