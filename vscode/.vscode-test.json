@@ -1,5 +1,9 @@
 {
   "files": "out/integration/**/*.test.cjs",
   "version": "1.143.1",
-  "mocha": { "ui": "tdd", "timeout": 60000 }
+  "mocha": {
+    "ui": "tdd",
+    "timeout": 60000,
+    "require": ["./out/integration/setup.cjs"]
+  }
 }

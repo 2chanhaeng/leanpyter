@@ -13,7 +13,7 @@
   "main": "./dist/extension.cjs",
   "scripts": {
     "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node24 --external:vscode --external:zeromq --sourcemap --outfile=dist/extension.cjs",
-    "build:tests": "rm -rf out && esbuild \"test/integration/*.test.ts\" --bundle --platform=node --format=cjs --target=node24 --external:vscode --sourcemap --outdir=out/integration --out-extension:.js=.cjs",
+    "build:tests": "rm -rf out && esbuild \"test/integration/*.test.ts\" test/integration/setup.ts --bundle --platform=node --format=cjs --target=node24 --external:vscode --sourcemap --outdir=out/integration --out-extension:.js=.cjs",
     "lint": "tsc",
     "test:integration": "npm run build:tests && vscode-test",
     "test": "npm run test:unit && npm run test:integration",
@@ -64,6 +64,53 @@
           "description": "Show the tactic goals at the cursor of a Lean cell in the Lean Goals view."
         }
       }
+    },
+    "commands": [
+      {
+        "command": "leanpyter.restartKernel",
+        "title": "Restart Kernel",
+        "category": "Leanpyter",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "leanpyter.interruptKernel",
+        "title": "Interrupt Kernel",
+        "category": "Leanpyter",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "leanpyter.selectEnvironment",
+        "title": "Continue from a Stored Environment...",
+        "category": "Leanpyter"
+      },
+      {
+        "command": "leanpyter.refreshKernelspecs",
+        "title": "Refresh Kernelspecs",
+        "category": "Leanpyter"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "leanpyter.restartKernel",
+          "when": "notebookKernel =~ /^leanpyter\\.leanpyter\\//"
+        },
+        {
+          "command": "leanpyter.interruptKernel",
+          "when": "notebookKernel =~ /^leanpyter\\.leanpyter\\//"
+        },
+        {
+          "command": "leanpyter.selectEnvironment",
+          "when": "notebookKernel =~ /^leanpyter\\.leanpyter\\//"
+        }
+      ],
+      "notebook/toolbar": [
+        {
+          "command": "leanpyter.restartKernel",
+          "when": "notebookKernel =~ /^leanpyter\\.leanpyter\\//",
+          "group": "navigation/execute@1"
+        }
+      ]
     }
   },
   "activationEvents": [

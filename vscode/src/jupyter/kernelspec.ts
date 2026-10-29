@@ -76,3 +76,14 @@ export const kernelEnv = (spec: Kernelspec, base: NodeJS.ProcessEnv): NodeJS.Pro
     Object.entries(spec.env).map(([name, value]) => [name, expandVariables(value, base)]),
   ),
 });
+
+/** Jupyter's user data directory, as `jupyter --data-dir` reports it. */
+export const userDataDir = (
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  home: string,
+): string =>
+  env["JUPYTER_DATA_DIR"] ||
+  (platform === "darwin"
+    ? path.join(home, "Library", "Jupyter")
+    : path.join(env["XDG_DATA_HOME"] || path.join(home, ".local", "share"), "jupyter"));

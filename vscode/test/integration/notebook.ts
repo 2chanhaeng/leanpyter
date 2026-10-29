@@ -6,6 +6,16 @@ import * as vscode from "vscode";
 /** The identifier of the extension under test. */
 export const extensionId = "leanpyter.leanpyter";
 
+/** The controller of the kernelspec written by the global setup. */
+export const testController = "leanpyter-leanpyter";
+
+/** MIME types of the outputs VS Code renders itself. */
+export const mimes = {
+  stdout: "application/vnd.code.notebook.stdout",
+  stderr: "application/vnd.code.notebook.stderr",
+  error: "application/vnd.code.notebook.error",
+} as const;
+
 /** The JSON of a Lean notebook with the given code cells. */
 export const ipynb = (cells: readonly string[]): string =>
   JSON.stringify({
@@ -41,6 +51,14 @@ export const removeNotebooks = async (): Promise<void> => {
   );
 };
 
+/** Saves and closes every notebook, so no dialog asks about unsaved changes. */
+export const closeNotebooks = async (): Promise<void> => {
+  await Promise.all(
+    vscode.workspace.notebookDocuments.filter((n) => n.isDirty).map((n) => n.save()),
+  );
+  await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+};
+
 /** Selects one of the extension's controllers for a notebook editor. */
 export const selectKernel = async (editor: vscode.NotebookEditor, id: string): Promise<void> => {
   await vscode.commands.executeCommand("notebook.selectKernel", {
@@ -69,6 +87,14 @@ export const outputText = (cell: vscode.NotebookCell, mime: string): string =>
     .filter((item) => item.mime === mime)
     .map((item) => new TextDecoder().decode(item.data))
     .join("");
+
+/** The error output of a cell, if it has one. */
+export const errorOf = (
+  cell: vscode.NotebookCell,
+): { name: string; message: string; stack?: string } | undefined => {
+  const text = outputText(cell, mimes.error);
+  return text ? JSON.parse(text) : undefined;
+};
 
 /** Polls `condition` every 50 ms until it holds or `timeoutMs` passes. */
 export const waitFor = async (

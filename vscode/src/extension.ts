@@ -1,34 +1,75 @@
+import * as os from "node:os";
+import * as path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import * as vscode from "vscode";
+import { serialized } from "./jupyter/async.ts";
+import { readKernelspec, userDataDir, type Kernelspec } from "./jupyter/kernelspec.ts";
+import { createController, type LeanController } from "./notebook/controller.ts";
+import { selectEnvironment } from "./notebook/environments.ts";
+import type { Log, NotebookKernel } from "./notebook/notebookKernel.ts";
 
-/** The notebook type of _.ipynb_ files, registered by VS Code's `ipynb` extension. */
-export const notebookType = "jupyter-notebook";
+/** Expands a leading `~` to the home directory. */
+const expandHome = (p: string): string =>
+  p === "~" || p.startsWith("~/") ? path.join(os.homedir(), p.slice(1)) : p;
 
-/** The language of Lean cells. */
-export const cellLanguage = "lean4";
+/** The kernelspec directory to use: the setting, else the user's `leanpyter` kernelspec. */
+const kernelspecDir = (): string => {
+  const setting = vscode.workspace.getConfiguration("leanpyter").get<string>("kernelspec", "");
+  return setting
+    ? expandHome(setting)
+    : path.join(userDataDir(process.env, process.platform, os.homedir()), "kernels", "leanpyter");
+};
 
-/** Ends the execution of a cell with an error output. */
-const failCell =
-  (controller: vscode.NotebookController) =>
-  (cell: vscode.NotebookCell): void => {
-    const execution = controller.createNotebookCellExecution(cell);
-    execution.start(Date.now());
-    void execution.replaceOutput(
-      new vscode.NotebookCellOutput([
-        vscode.NotebookCellOutputItem.error(new Error("leanpyter: execution is not implemented")),
-      ]),
-    );
-    execution.end(false, Date.now());
+/** The kernelspecs to offer controllers for. */
+const kernelspecs = async (log: Log): Promise<readonly Kernelspec[]> => {
+  const dir = kernelspecDir();
+  try {
+    return [await readKernelspec(dir)];
+  } catch (error) {
+    log(`no kernelspec in ${dir}: ${(error as Error).message}`);
+    return [];
+  }
+};
+
+/** Registers the controllers and commands. */
+export const activate = async (context: vscode.ExtensionContext): Promise<void> => {
+  const channel = vscode.window.createOutputChannel("leanpyter", { log: true });
+  const log: Log = (text) => channel.info(text.trimEnd());
+  let controllers: readonly LeanController[] = [];
+
+  /** Replaces the controllers of kernelspecs that changed or went away. */
+  const refresh = serialized(async (): Promise<void> => {
+    const specs = await kernelspecs(log);
+    const kept = controllers.filter((c) => specs.some((s) => isDeepStrictEqual(s, c.spec)));
+    controllers.filter((c) => !kept.includes(c)).forEach((c) => c.dispose());
+    const added = specs
+      .filter((s) => !kept.some((c) => isDeepStrictEqual(c.spec, s)))
+      .map((s) => createController(s, { log }));
+    controllers = [...kept, ...added];
+  });
+
+  /** The active notebook and its Lean kernel, if it has one. */
+  const active = (): { notebook: vscode.NotebookDocument; kernel: NotebookKernel } | undefined => {
+    const notebook = vscode.window.activeNotebookEditor?.notebook;
+    const kernel = notebook && controllers.map((c) => c.kernelOf(notebook)).find((k) => k);
+    return notebook && kernel ? { notebook, kernel } : undefined;
   };
 
-/** Registers the Lean notebook controller. */
-export const activate = (context: vscode.ExtensionContext): void => {
-  const controller = vscode.notebooks.createNotebookController(
-    "leanpyter",
-    notebookType,
-    "Lean 4 (leanpyter)",
+  context.subscriptions.push(
+    channel,
+    vscode.commands.registerCommand("leanpyter.refreshKernelspecs", refresh),
+    vscode.commands.registerCommand("leanpyter.restartKernel", () => active()?.kernel.restart()),
+    vscode.commands.registerCommand("leanpyter.interruptKernel", () =>
+      active()?.kernel.interrupt(),
+    ),
+    vscode.commands.registerCommand("leanpyter.selectEnvironment", () => {
+      const target = active();
+      return target && selectEnvironment(target.notebook, target.kernel);
+    }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("leanpyter.kernelspec")) void refresh();
+    }),
+    { dispose: () => controllers.forEach((c) => c.dispose()) },
   );
-  controller.supportedLanguages = [cellLanguage];
-  controller.supportsExecutionOrder = true;
-  controller.executeHandler = (cells) => cells.forEach(failCell(controller));
-  context.subscriptions.push(controller);
+  await refresh();
 };
