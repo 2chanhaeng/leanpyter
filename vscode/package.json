@@ -1,0 +1,74 @@
+{
+  "name": "leanpyter",
+  "displayName": "leanpyter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Run Lean 4 notebooks on the leanpyter Jupyter kernel",
+  "categories": [
+    "Notebooks"
+  ],
+  "license": "MIT",
+  "publisher": "leanpyter",
+  "type": "module",
+  "main": "./dist/extension.cjs",
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node24 --external:vscode --external:zeromq --sourcemap --outfile=dist/extension.cjs",
+    "build:tests": "rm -rf out && esbuild \"test/integration/*.test.ts\" --bundle --platform=node --format=cjs --target=node24 --external:vscode --sourcemap --outdir=out/integration --out-extension:.js=.cjs",
+    "lint": "tsc",
+    "test:integration": "npm run build:tests && vscode-test",
+    "test": "npm run test:integration"
+  },
+  "dependencies": {
+    "zeromq": "6.8.0"
+  },
+  "devDependencies": {
+    "@types/mocha": "10.0.10",
+    "@types/node": "24.19.2",
+    "@types/vscode": "1.140.0",
+    "@vscode/test-cli": "0.0.15",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.0",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "lean4",
+        "aliases": [
+          "Lean 4"
+        ],
+        "configuration": "./lean4/language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "lean4",
+        "scopeName": "source.lean4",
+        "path": "./lean4/lean4.json"
+      }
+    ],
+    "configuration": {
+      "title": "leanpyter",
+      "properties": {
+        "leanpyter.kernelspec": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Directory of the kernelspec to run Lean cells with, e.g. `~/Library/Jupyter/kernels/leanpyter`. When empty, every kernelspec with language `lean4` in the Jupyter data directories is offered."
+        },
+        "leanpyter.goalView.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the tactic goals at the cursor of a Lean cell in the Lean Goals view."
+        }
+      }
+    }
+  },
+  "activationEvents": [
+    "onNotebook:jupyter-notebook"
+  ],
+  "engines": {
+    "vscode": "^1.143.0"
+  }
+}

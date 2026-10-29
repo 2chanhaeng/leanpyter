@@ -9,7 +9,8 @@ node = "24.20.0"
 
 [vars]
 # Listed explicitly: plans/ is only ignored by the global Git configuration.
-fmt_paths = "README.md mise.toml pyproject.toml .github"
+# vscode/lean4/ is a verbatim copy from vscode-lean4.
+fmt_paths = "README.md mise.toml pyproject.toml .github .vscode vscode '!vscode/lean4'"
 
 [env]
 ELAN_HOME = "{{ env.ELAN_HOME | default(value=env.HOME ~ '/.elan') }}"
@@ -66,6 +67,30 @@ set -eu
 project="$(cd "$MISE_ORIGINAL_CWD" && cd "$usage_project" && pwd)"
 LEANPYTER_MATHLIB_PROJECT="$project" pytest Tests/protocol/test_project.py -k mathlib
 """
+
+[tasks."vscode:install"]
+description = "Install the npm dependencies of the VS Code extension"
+dir = "vscode"
+run = "npm ci"
+sources = ["package.json", "package-lock.json"]
+outputs = ["node_modules/.package-lock.json"]
+
+[tasks."vscode:build"]
+description = "Bundle the VS Code extension"
+depends = ["vscode:install"]
+dir = "vscode"
+run = "npm run build"
+
+[tasks."vscode:lint"]
+description = "Type-check the VS Code extension"
+depends = ["vscode:install"]
+dir = "vscode"
+run = "npm run lint"
+
+[tasks."vscode:test"]
+description = "Run the VS Code extension tests against the built executables"
+depends = ["build", "vscode:build"]
+run = ["lake build zmq-echo wire-echo", "npm --prefix vscode test"]
 
 [tasks.lint]
 description = "Check the GitHub Actions workflows and formatting"
