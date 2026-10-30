@@ -1,4 +1,4 @@
-/.lake/
+**/.lake/
 /.venv/
 /mise.local.toml
 __pycache__/
