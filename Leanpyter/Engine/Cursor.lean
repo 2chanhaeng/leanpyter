@@ -1,5 +1,6 @@
 import Lean.Elab.InfoTree
 import Leanpyter.Engine.Runner
+import Leanpyter.Engine.Chars
 
 /-!
 # Cursor positions
@@ -19,11 +20,11 @@ accordingly.
 -/
 def normalizeInput (code : String) (cursor : Nat) : String × Nat :=
   let cursor := min cursor code.length
-  (code.crlfToLf, (String.ofList (code.toList.take cursor)).crlfToLf.length)
+  (code.crlfToLf, (stringOfChars (code.toList.take cursor)).crlfToLf.length)
 
 /-- The byte position of the `n`-th code point of `code`. -/
 def codepointToPos (code : String) (n : Nat) : String.Pos.Raw :=
-  ⟨(String.ofList (code.toList.take n)).utf8ByteSize⟩
+  ⟨(stringOfChars (code.toList.take n)).utf8ByteSize⟩
 
 /-- The number of code points before a byte position. -/
 def posToCodepoint (code : String) (pos : String.Pos.Raw) : Nat :=

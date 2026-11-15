@@ -1,6 +1,7 @@
 import Leanpyter.Crypto.Hex
 import Leanpyter.Crypto.Hmac
 import Leanpyter.Crypto.Sha256
+import Leanpyter.Engine.Chars
 import Leanpyter.Engine.Completion
 import Leanpyter.Engine.Cursor
 import Leanpyter.Engine.Inspect

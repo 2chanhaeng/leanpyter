@@ -1,3 +1,5 @@
+import Leanpyter.Engine.Chars
+
 /-!
 # Input completeness
 
@@ -80,7 +82,7 @@ def LexState.step (s : LexState) (c : Char) : LexState :=
 
 /-- The leading whitespace of a line. -/
 def indentOf (line : String) : String :=
-  String.ofList (line.toList.takeWhile (· == ' '))
+  stringOfChars (line.toList.takeWhile (· == ' '))
 
 /-- A line with any trailing `--` comment (outside strings) removed, trimmed. -/
 def stripLineComment (line : String) : String :=
@@ -91,7 +93,7 @@ def stripLineComment (line : String) : String :=
       let s := s.step a
       if !s.inString && !s.inChar && s.commentDepth == 0 && a == '-' && b == '-' then (some i, s)
       else (none, s)
-  (String.ofList (match cut.1 with | some i => chars.take i | none => chars)).trimAscii.copy
+  (stringOfChars (match cut.1 with | some i => chars.take i | none => chars)).trimAscii.copy
 
 /--
 The verdict for console input.  Input whose last line is empty or blank,

@@ -1,6 +1,7 @@
 import Lean.Server.Completion
 import Lean.Server.Completion.EligibleHeaderDecls
 import Leanpyter.Engine.Cursor
+import Leanpyter.Engine.Chars
 
 /-!
 # Completion
@@ -26,7 +27,7 @@ def isIdentChar (c : Char) : Bool :=
 
 /-- The identifier text right before a code point offset. -/
 def identifierBefore (code : String) (cursor : Nat) : String :=
-  String.ofList ((code.toList.take cursor).reverse.takeWhile isIdentChar).reverse
+  stringOfChars ((code.toList.take cursor).reverse.takeWhile isIdentChar).reverse
 
 /-- The part of a dotted identifier after its last dot. -/
 def lastComponent (ident : String) : String :=
