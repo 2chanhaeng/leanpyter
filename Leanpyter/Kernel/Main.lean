@@ -88,13 +88,10 @@ def run (connectionFile : System.FilePath) : IO Unit := do
     zmq
     iopub := ← Std.Mutex.new (some iopub)
     shutdown := ← IO.mkRef none
-    executionCount := ← IO.mkRef 0
-    currentCancel := ← IO.mkRef none
+    notebook := ← Service.Notebook.new
     abortQueued := ← IO.mkRef false
     digests := ← Std.Mutex.new {}
-    engine := ← IO.mkRef {}
-    notices := ← IO.mkRef notice?.toArray
-    abandonedSpeculation := ← IO.mkRef none }
+    notices := ← IO.mkRef notice?.toArray }
   k.publishStatus none "starting"
   let hbTask ← spawnOwning k heartbeat (serveHeartbeat k heartbeat parent?)
   let controlTask ← spawnOwning k control (serveChannel k "control" controlHandlers control)

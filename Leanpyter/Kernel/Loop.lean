@@ -102,7 +102,7 @@ time (e.g. a cell stuck in uninterruptible code).
 def stopOrphan (k : Context) : IO Unit := do
   log "parent process exited; shutting down"
   k.requestShutdown .stop
-  if let some tk ← k.currentCancel.get then tk.set
+  k.notebook.interrupt
   IO.sleep orphanGraceMs
   IO.Process.exit 0
 

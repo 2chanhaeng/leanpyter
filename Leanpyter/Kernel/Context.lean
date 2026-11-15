@@ -1,9 +1,9 @@
 import Std.Sync.Mutex
-import Leanpyter.Engine.State
 import Leanpyter.Kernel.Log
 import Leanpyter.Kernel.Replay
 import Leanpyter.Protocol.Connection
 import Leanpyter.Protocol.Message
+import Leanpyter.Service.Notebook
 import Leanpyter.Zmq
 
 /-!
@@ -34,10 +34,8 @@ structure Context where
   iopub : Std.Mutex (Option Zmq.Socket)
   /-- Set once a shutdown has been requested; the loops then wind down. -/
   shutdown : IO.Ref (Option ShutdownRequest)
-  /-- Number of executions stored in history so far. -/
-  executionCount : IO.Ref Nat
-  /-- Cancellation token of the cell currently running, if any. -/
-  currentCancel : IO.Ref (Option IO.CancelToken)
+  /-- The state shared with requests on any channel. -/
+  notebook : Service.Notebook
   /--
   Set by an execution that failed with `stop_on_error`: the execute requests
   already queued on the shell channel are then aborted.
@@ -45,16 +43,8 @@ structure Context where
   abortQueued : IO.Ref Bool
   /-- Signatures of recent requests on any channel, to reject replays. -/
   digests : Std.Mutex DigestHistory
-  /-- Lean state carried between cells; only the shell thread uses it. -/
-  engine : IO.Ref Engine.State
   /-- Startup notices shown on stderr by the next execution. -/
   notices : IO.Ref (Array String)
-  /--
-  Speculation (inspection or completion) the shell thread gave up on while it
-  kept running.  No new speculation starts until it ends, so code that ignores
-  cancellation occupies at most one thread.
-  -/
-  abandonedSpeculation : IO.Ref (Option (Task Unit))
 
 /-- Whether a shutdown has been requested. -/
 def Context.shuttingDown (k : Context) : IO Bool :=

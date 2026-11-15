@@ -138,19 +138,29 @@ partial def processCommands (ictx : Parser.InputContext) (ps : Parser.ModulePars
 def headerIsEmpty (header : TSyntax ``Parser.Module.header) : Bool :=
   header.raw.getArgs.all (·.getNumArgs == 0)
 
+/-- Turns a parsed header into an environment, adding to the given messages. -/
+abbrev Importer :=
+  TSyntax ``Parser.Module.header → Options → MessageLog → Parser.InputContext →
+    IO (Environment × MessageLog)
+
+/-- Imports a header's modules from the search path. -/
+def freshImport : Importer := fun header opts messages ictx =>
+  Elab.processHeader header opts messages ictx (trustLevel := 1024)
+
 /-- Elaborates a header into a fresh command state. -/
 def processImports (ictx : Parser.InputContext) (header : TSyntax ``Parser.Module.header)
-    (messages : MessageLog) (opts : Options) : IO (Command.State × MessageLog) := do
+    (messages : MessageLog) (opts : Options) (importer : Importer := freshImport) :
+    IO (Command.State × MessageLog) := do
   -- `importModules` resets the flag that allows running initializers.
   unsafe enableInitializersExecution
-  let (env, messages) ← Elab.processHeader header opts messages ictx (trustLevel := 1024)
+  let (env, messages) ← importer header opts messages ictx
   return ({ Command.mkState env {} opts with infoState.enabled := true }, messages)
 
 /-- A fresh command state importing only `Init`. -/
-def initOnlyState (opts : Options) : IO Command.State := do
+def initOnlyState (opts : Options) (importer : Importer := freshImport) : IO Command.State := do
   let ictx := Parser.mkInputContext "" "<init>"
   let (header, _, messages) ← Parser.parseHeader ictx
-  return (← processImports ictx header messages opts).1
+  return (← processImports ictx header messages opts importer).1
 
 /--
 Runs one cell.  A cell that starts with `import` (or the first cell) gets a
@@ -159,7 +169,8 @@ the header's messages, if any, before the commands'.
 -/
 def runCell (input : String) (prev? : Option Command.State) (opts : Options := {})
     (cancelTk? : Option IO.CancelToken := none) (fileName : String := "<cell>")
-    (onCommand : CommandResult → IO Unit := fun _ => pure ()) : IO CellResult := do
+    (onCommand : CommandResult → IO Unit := fun _ => pure ())
+    (importer : Importer := freshImport) : IO CellResult := do
   let opts := baseOptions opts
   let ictx := Parser.mkInputContext input fileName
   -- Commands are parsed from the end of the header even when it is empty:
@@ -169,8 +180,8 @@ def runCell (input : String) (prev? : Option Command.State) (opts : Options := {
   let (st, headerMessages) ← match prev? with
     | some st =>
       if headerIsEmpty header then pure (st, MessageLog.empty)
-      else processImports ictx header headerMessages opts
-    | none => processImports ictx header headerMessages opts
+      else processImports ictx header headerMessages opts importer
+    | none => processImports ictx header headerMessages opts importer
   -- Report the header like a command, so warnings such as deprecated
   -- imports are shown too.
   unless headerMessages.toList.isEmpty do
@@ -180,7 +191,7 @@ def runCell (input : String) (prev? : Option Command.State) (opts : Options := {
     -- or start from `Init` alone.
     let state ← match prev? with
       | some st => pure st
-      | none => initOnlyState opts
+      | none => initOnlyState opts importer
     return { state, base := state, inputCtx := ictx, headerMessages := headerMessages.toArray
              commands := #[], cancelled := false }
   let (state, commands, cancelled) ← processCommands ictx ps st cancelTk? onCommand

@@ -211,6 +211,7 @@ Source layout:
 - _Leanpyter/Crypto/_: SHA-256 and HMAC-SHA256 for message signatures.
 - _Leanpyter/Protocol/_: connection files and wire messages.
 - _Leanpyter/Kernel/_: sockets, threads, and request handlers.
+- _Leanpyter/Service/_: request handling independent of the transport.
 - _Leanpyter/Engine/_: cell elaboration, Lake projects, magics, output,
   completion, and inspection.
 - _Tests/_: Lean unit tests; _Tests/protocol/_: pytest suites.

@@ -21,5 +21,8 @@ import Leanpyter.Protocol.Connection
 import Leanpyter.Protocol.Message
 import Leanpyter.Protocol.Time
 import Leanpyter.Protocol.Uuid
+import Leanpyter.Service.Editing
+import Leanpyter.Service.Execute
+import Leanpyter.Service.Notebook
 import Leanpyter.Version
 import Leanpyter.Zmq
