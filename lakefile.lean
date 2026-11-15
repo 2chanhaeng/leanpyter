@@ -58,6 +58,9 @@ target libleanpyterffi pkg : FilePath := do
 lean_lib Leanpyter where
   moreLinkObjs := #[libleanpyterffi]
 
+/-- The kernel without ZeroMQ, for the WebAssembly build. -/
+lean_lib LeanpyterWeb
+
 @[default_target]
 lean_exe leanpyter where
   root := `Main

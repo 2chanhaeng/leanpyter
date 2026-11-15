@@ -4,6 +4,7 @@ import Leanpyter.Crypto.Sha256
 import Leanpyter.Engine.Chars
 import Leanpyter.Engine.Completion
 import Leanpyter.Engine.Cursor
+import Leanpyter.Engine.ImportCache
 import Leanpyter.Engine.Inspect
 import Leanpyter.Engine.IsComplete
 import Leanpyter.Engine.Magic

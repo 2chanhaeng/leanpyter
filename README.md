@@ -195,6 +195,7 @@ All tools run through mise; tasks are defined in _mise.toml_:
 | `mise run test`                | Lean unit tests                                                             |
 | `mise run test:protocol`       | Protocol tests with pytest and [jupyter\_kernel\_test][jupyter_kernel_test] |
 | `mise run test:mathlib <dir>`  | Import Mathlib from a built Mathlib project                                 |
+| `mise run web:check`           | Compile the browser entry points                                            |
 | `mise run vscode:build`        | Bundle the VS Code extension                                                |
 | `mise run vscode:lint`         | Type-check the VS Code extension                                            |
 | `mise run vscode:test`         | Extension unit tests and integration tests in VS Code                       |
@@ -214,6 +215,8 @@ Source layout:
 - _Leanpyter/Service/_: request handling independent of the transport.
 - _Leanpyter/Engine/_: cell elaboration, Lake projects, magics, output,
   completion, and inspection.
+- _LeanpyterWeb/_, _web/_: entry points for a WebAssembly build, not yet used by
+  any frontend; see _web/README.md_.
 - _Tests/_: Lean unit tests; _Tests/protocol/_: pytest suites.
 - _vscode/_: the VS Code extension, in TypeScript.
 

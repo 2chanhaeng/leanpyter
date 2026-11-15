@@ -34,6 +34,7 @@ jobs:
           key: elan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'mise.toml') }}
       - run: mise run setup
       - run: mise run build
+      - run: mise run web:check
       - run: mise run test
       - run: mise run test:protocol
 

@@ -10,7 +10,7 @@ node = "24.20.0"
 [vars]
 # Listed explicitly: plans/ is only ignored by the global Git configuration.
 # vscode/lean4/ is a verbatim copy from vscode-lean4.
-fmt_paths = "README.md mise.toml pyproject.toml .github .vscode vscode '!vscode/lean4'"
+fmt_paths = "README.md mise.toml pyproject.toml .github .vscode web vscode '!vscode/lean4'"
 
 [env]
 ELAN_HOME = "{{ env.ELAN_HOME | default(value=env.HOME ~ '/.elan') }}"
@@ -29,6 +29,10 @@ run = [
 [tasks.build]
 description = "Build the kernel executable"
 run = "lake build"
+
+[tasks."web:check"]
+description = "Compile the browser entry points"
+run = "lake build LeanpyterWeb"
 
 [tasks.test]
 description = "Run the Lean unit tests"

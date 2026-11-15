@@ -12,7 +12,7 @@ namespace Leanpyter.Engine
 open Lean Elab
 
 /--
-How many snapshots are kept.  Each may hold a different imported
+How many snapshots are kept by default.  Each may hold a different imported
 environment, so they are bounded to cap memory use.
 -/
 def maxSnapshots : Nat := 32
@@ -37,26 +37,28 @@ structure State where
   inputs : Array (String × Command.State) := #[]
   /-- An `Init`-only state for inspection before any cell has run. -/
   initState? : Option Command.State := none
+  /-- How many snapshots and recorded inputs are kept. -/
+  snapshotLimit : Nat := maxSnapshots
 
 /--
 Makes the state after an execution current.  Executions stored in history
 (`snapshot? = some executionCount`) are also kept as snapshots, dropping
-the oldest beyond `maxSnapshots`.
+the oldest beyond `snapshotLimit`.
 -/
 def State.commit (s : State) (snapshot? : Option Nat) (st : Command.State) : State :=
   let snapshots := match snapshot? with
     | some executionCount => s.snapshots.push { executionCount, state := st }
     | none => s.snapshots
   { s with current := some st
-           snapshots := snapshots.extract (snapshots.size - maxSnapshots) snapshots.size }
+           snapshots := snapshots.extract (snapshots.size - s.snapshotLimit) snapshots.size }
 
 /--
 Remembers the state a cell's commands ran on (after its imports), keeping
-the newest `maxSnapshots`.
+the newest `snapshotLimit`.
 -/
 def State.recordInput (s : State) (code : String) (base : Command.State) : State :=
   let inputs := (s.inputs.filter (·.1 != code)).push (code, base)
-  { s with inputs := inputs.extract (inputs.size - maxSnapshots) inputs.size }
+  { s with inputs := inputs.extract (inputs.size - s.snapshotLimit) inputs.size }
 
 /--
 The state to inspect a cell on: the state its last execution ran on, or
@@ -72,5 +74,9 @@ def State.snapshot? (s : State) (executionCount : Nat) : Option Command.State :=
 /-- Drops the current environment and the snapshots, freeing their memory. -/
 def State.reset (s : State) : State :=
   { s with current := none, snapshots := #[], inputs := #[] }
+
+/-- Drops every state, so nothing here refers to an imported environment. -/
+def State.forgetAll (s : State) : State :=
+  { s.reset with initState? := none }
 
 end Leanpyter.Engine
