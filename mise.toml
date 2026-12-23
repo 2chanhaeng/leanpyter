@@ -34,6 +34,31 @@ run = "lake build"
 description = "Compile the browser entry points"
 run = "lake build LeanpyterWeb"
 
+[tasks."web:build"]
+description = "Link the WebAssembly kernel in Docker and pack it into a JupyterLite bundle"
+run = "web/build.sh"
+
+[tasks."web:site"]
+description = "Build a JupyterLite site with the bundle and the example notebooks"
+depends = ["jupyterlite:build"]
+run = "web/site.sh"
+
+[tasks."web:serve"]
+description = "Serve the JupyterLite site on localhost, building it first if it is missing or out of date"
+depends = ["jupyterlite:build"]
+run = "web/site.sh serve"
+
+[tasks."web:e2e"]
+description = "Run real Lean cells through JupyterLite in headless Firefox"
+depends = ["jupyterlite:build"]
+run = """
+set -eu
+bundle="${LEANPYTER_WEB_BUNDLE:-${LEANPYTER_WEB_BUILD_DIR:-$PWD/.lake/build/wasm}/bundle}"
+[ -f "$bundle/leanpyter-bundle.json" ] || web/build.sh
+(cd jupyterlite && uv sync --quiet --reinstall-package jupyterlite-leanpyter-kernel)
+node jupyterlite/test/e2e/lean.ts --bundle "$bundle"
+"""
+
 [tasks.test]
 description = "Run the Lean unit tests"
 run = "lake test"
@@ -134,8 +159,8 @@ dir = "jupyterlite"
 run = ["npm run build", "npm run build:packer"]
 
 [tasks.lint]
-description = "Check the GitHub Actions workflows and formatting"
-run = ["actionlint", "oxfmt --check {{vars.fmt_paths}}"]
+description = "Check the GitHub Actions workflows, shell scripts, and formatting"
+run = ["actionlint", "shellcheck web/*.sh", "oxfmt --check {{vars.fmt_paths}}"]
 
 [tasks.fmt]
 description = "Format Markdown, TOML, YAML, JSON, and TypeScript files"

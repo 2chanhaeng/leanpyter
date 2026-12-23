@@ -120,6 +120,31 @@ To bind a kernelspec to one project regardless of where notebooks live:
 mise run install-kernel --name lean-mathlib --project ~/src/my-mathlib-project
 ```
 
+## Running in the browser
+
+_jupyterlite/_ is a [JupyterLite] kernel that runs leanpyter compiled to
+WebAssembly in a Web Worker, so a static site can run Lean notebooks without
+a server. Lean's WebAssembly build comes from this project's build of Lean
+v4.36.0 for wasm32; Docker links leanpyter against it:
+
+```sh
+mise run web:build   # .lake/build/wasm/bundle
+mise run web:serve   # a site with the example notebooks at http://localhost:8000/lab/index.html
+mise run web:e2e     # real Lean cells in headless Firefox
+```
+
+`web:serve` first builds the bundle if there is none, and the site
+(`mise run web:site`) if it is missing or out of date, then serves the site
+until Ctrl+C.
+_jupyterlite/README.md_ explains how to assemble and serve a site, and
+_web/README.md_ the build and its limits. `import Lean` downloads about
+560 MiB once and takes about 2.2 GiB of the 4 GiB of WebAssembly memory.
+The bundle holds only `Init`, `Std`, and `Lean`, so Mathlib is not
+available, and deep recursion ends the session. Only headless Firefox has
+been tested.
+
+[JupyterLite]: https://jupyterlite.readthedocs.io/
+
 ## Notebook behavior
 
 - The first cell, and every cell that starts with `import`, starts a fresh
@@ -196,12 +221,19 @@ All tools run through mise; tasks are defined in _mise.toml_:
 | `mise run test:protocol`       | Protocol tests with pytest and [jupyter\_kernel\_test][jupyter_kernel_test] |
 | `mise run test:mathlib <dir>`  | Import Mathlib from a built Mathlib project                                 |
 | `mise run web:check`           | Compile the browser entry points                                            |
+| `mise run web:build`           | Link the WebAssembly kernel in Docker and pack the JupyterLite bundle       |
+| `mise run web:site`            | Build a JupyterLite site with the bundle and the example notebooks          |
+| `mise run web:serve`           | Serve that site on localhost, building it first if it is out of date        |
+| `mise run web:e2e`             | Real Lean cells through JupyterLite in headless Firefox                     |
 | `mise run vscode:build`        | Bundle the VS Code extension                                                |
 | `mise run vscode:lint`         | Type-check the VS Code extension                                            |
 | `mise run vscode:test`         | Extension unit tests and integration tests in VS Code                       |
 | `mise run vscode:package`      | Package the extension as _vscode/leanpyter-<version>.vsix_                  |
 | `mise run vscode:test:package` | Integration tests against the installed _.vsix_                             |
-| `mise run lint`                | Check the GitHub Actions workflows and formatting                           |
+| `mise run jupyterlite:lint`    | Type-check the JupyterLite kernel                                           |
+| `mise run jupyterlite:test`    | JupyterLite kernel tests on a mock of the WebAssembly module                |
+| `mise run jupyterlite:build`   | Build the JupyterLite labextension and the `leanpyter-pack` bundler         |
+| `mise run lint`                | Check the GitHub Actions workflows, shell scripts, and formatting           |
 | `mise run fmt`                 | Format Markdown, TOML, YAML, JSON, and TypeScript with oxfmt                |
 | `mise run clean`               | Remove build outputs and the virtualenv                                     |
 
@@ -215,10 +247,13 @@ Source layout:
 - _Leanpyter/Service/_: request handling independent of the transport.
 - _Leanpyter/Engine/_: cell elaboration, Lake projects, magics, output,
   completion, and inspection.
-- _LeanpyterWeb/_, _web/_: entry points for a WebAssembly build, not yet used by
-  any frontend; see _web/README.md_.
+- _LeanpyterWeb/_, _web/_: entry points for a WebAssembly build, used by the
+  JupyterLite kernel, the Docker-based link step, and the site build; see
+  _web/README.md_.
 - _Tests/_: Lean unit tests; _Tests/protocol/_: pytest suites.
 - _vscode/_: the VS Code extension, in TypeScript.
+- _jupyterlite/_: a JupyterLite kernel that runs the WebAssembly build in a
+  Web Worker, in TypeScript; see _jupyterlite/README.md_.
 
 [jupyter_kernel_test]: https://github.com/jupyter/jupyter_kernel_test
 
