@@ -1,0 +1,9 @@
+/node_modules/
+/lib/
+/dist/
+/.venv/
+/_output/
+/.jupyterlite.doit.db
+/jupyterlite_leanpyter_kernel/labextension/
+__pycache__/
+*.tsbuildinfo

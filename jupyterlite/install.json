@@ -1,0 +1,5 @@
+{
+  "packageManager": "python",
+  "packageName": "jupyterlite-leanpyter-kernel",
+  "uninstallInstructions": "Use your Python package manager (pip, uv, etc.) to uninstall the package jupyterlite-leanpyter-kernel"
+}

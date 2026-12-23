@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling==1.33.0", "hatch-jupyter-builder==0.10.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "jupyterlite-leanpyter-kernel"
+version = "0.1.0"
+description = "A JupyterLite kernel running leanpyter's WebAssembly build of Lean 4"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+classifiers = [
+  "Framework :: Jupyter",
+  "Framework :: Jupyter :: JupyterLab :: 4",
+  "Framework :: Jupyter :: JupyterLab :: Extensions",
+  "Framework :: Jupyter :: JupyterLab :: Extensions :: Prebuilt",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+]
+dependencies = ["jupyterlite-core>=0.9,<0.10"]
+
+[project.entry-points."jupyterlite.addon.v0"]
+leanpyter = "jupyterlite_leanpyter_kernel.addon:LeanpyterAddon"
+
+[dependency-groups]
+# `contents` adds jupyter-server, which indexes the notebooks of a site (`web/site.sh`).
+dev = ["jupyterlite-core[contents]==0.9.0"]
+
+[tool.hatch.build.targets.sdist]
+artifacts = ["jupyterlite_leanpyter_kernel/labextension"]
+exclude = ["node_modules", "lib", "dist", ".venv"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["jupyterlite_leanpyter_kernel"]
+
+[tool.hatch.build.targets.wheel.shared-data]
+"jupyterlite_leanpyter_kernel/labextension" = "share/jupyter/labextensions/@leanpyter/jupyterlite-kernel"
+"install.json" = "share/jupyter/labextensions/@leanpyter/jupyterlite-kernel/install.json"
+
+[tool.hatch.build.hooks.jupyter-builder]
+build-function = "hatch_jupyter_builder.npm_builder"
+ensured-targets = [
+  "jupyterlite_leanpyter_kernel/labextension/package.json",
+  "jupyterlite_leanpyter_kernel/labextension/static/style.js",
+]
+skip-if-exists = ["jupyterlite_leanpyter_kernel/labextension/package.json"]
+
+[tool.hatch.build.hooks.jupyter-builder.build-kwargs]
+build_cmd = "build"
+npm = ["npm"]

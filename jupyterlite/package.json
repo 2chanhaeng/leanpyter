@@ -1,0 +1,58 @@
+{
+  "name": "@leanpyter/jupyterlite-kernel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A JupyterLite kernel running leanpyter's WebAssembly build of Lean 4",
+  "keywords": [
+    "jupyter",
+    "jupyterlab-extension",
+    "jupyterlite",
+    "lean4"
+  ],
+  "license": "MIT",
+  "files": [
+    "lib/**/*.js",
+    "lib/**/*.js.map"
+  ],
+  "type": "module",
+  "main": "lib/index.js",
+  "scripts": {
+    "build": "npm run build:lib && npm run build:labextension",
+    "build:lib": "rm -rf lib && esbuild src/index.ts --bundle --format=esm --platform=browser --target=es2022 --sourcemap --packages=external --outfile=lib/index.js && esbuild src/worker/main.ts --bundle --format=esm --platform=browser --target=es2022 --sourcemap --outfile=lib/leanpyter.worker.js",
+    "build:labextension": "node node_modules/@jupyter/builder/lib/build-labextension.js --core-package-file node_modules/@jupyterlab/core-meta/core.package.json .",
+    "build:packer": "esbuild src/packer/cli.ts --bundle --format=esm --platform=node --target=node24 --outfile=dist/leanpyter-pack.mjs",
+    "clean": "rm -rf lib dist jupyterlite_leanpyter_kernel/labextension",
+    "lint": "tsc && tsc -p src/worker && tsc -p tsconfig.node.json",
+    "pack": "node src/packer/cli.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "e2e:bundle": "node test/e2e/mock-bundle.ts",
+    "e2e:firefox": "node test/e2e/firefox.ts"
+  },
+  "dependencies": {
+    "@jupyterlab/coreutils": "6.7.0",
+    "@jupyterlite/services": "0.9.0"
+  },
+  "devDependencies": {
+    "@jupyter/builder": "1.4.0",
+    "@jupyterlab/application": "4.7.0",
+    "@jupyterlab/core-meta": "4.7.0",
+    "@jupyterlab/services": "7.7.0",
+    "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "jupyterlab": {
+    "extension": true,
+    "outputDir": "jupyterlite_leanpyter_kernel/labextension",
+    "sharedPackages": {
+      "@jupyterlite/services": {
+        "bundled": false,
+        "singleton": true
+      }
+    },
+    "rspackConfig": "rspack.config.cjs"
+  }
+}

@@ -10,7 +10,7 @@ node = "24.20.0"
 [vars]
 # Listed explicitly: plans/ is only ignored by the global Git configuration.
 # vscode/lean4/ is a verbatim copy from vscode-lean4.
-fmt_paths = "README.md mise.toml pyproject.toml .github .vscode web vscode '!vscode/lean4'"
+fmt_paths = "README.md mise.toml pyproject.toml .github .vscode web vscode jupyterlite '!vscode/lean4'"
 
 [env]
 ELAN_HOME = "{{ env.ELAN_HOME | default(value=env.HOME ~ '/.elan') }}"
@@ -107,6 +107,31 @@ description = "Run the VS Code extension tests against the installed .vsix"
 depends = ["build", "vscode:package"]
 dir = "vscode"
 run = "npm run test:package"
+
+[tasks."jupyterlite:install"]
+description = "Install the npm dependencies of the JupyterLite kernel"
+dir = "jupyterlite"
+run = "npm ci"
+sources = ["package.json", "package-lock.json"]
+outputs = ["node_modules/.package-lock.json"]
+
+[tasks."jupyterlite:lint"]
+description = "Type-check the JupyterLite kernel"
+depends = ["jupyterlite:install"]
+dir = "jupyterlite"
+run = "npm run lint"
+
+[tasks."jupyterlite:test"]
+description = "Run the JupyterLite kernel tests on the mock module"
+depends = ["jupyterlite:install"]
+dir = "jupyterlite"
+run = "npm test"
+
+[tasks."jupyterlite:build"]
+description = "Build the JupyterLite labextension and the packer"
+depends = ["jupyterlite:install"]
+dir = "jupyterlite"
+run = ["npm run build", "npm run build:packer"]
 
 [tasks.lint]
 description = "Check the GitHub Actions workflows and formatting"

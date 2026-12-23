@@ -77,3 +77,13 @@ jobs:
       - run: mise run setup
       - run: xvfb-run -a mise run vscode:test
       - run: xvfb-run -a mise run vscode:test:package
+
+  jupyterlite:
+    name: Test the JupyterLite kernel
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: mise run jupyterlite:lint
+      - run: mise run jupyterlite:test
+      - run: mise run jupyterlite:build
