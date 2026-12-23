@@ -16,10 +16,10 @@ interrupted.  That thread is the only one allowed to call `Host.emit`, because i
 is the worker's JavaScript thread, so streams are queued and emitted from the
 polling loop.
 
-Importing costs hundreds of MiB that are not given back and the address space
-ends at 4 GiB, where the runtime exits and every environment is lost.  So
-imports are shared between cells, and a cell whose import might not fit is
-refused while its state can still be used.
+Importing costs hundreds of MiB, `import Lean` almost 2 GiB, that are not given
+back, and the address space ends at 4 GiB, where the runtime exits and every
+environment is lost.  So imports are shared between cells, and a cell whose
+import might not fit is refused while its state can still be used.
 -/
 
 namespace LeanpyterWeb
@@ -45,8 +45,12 @@ def mib : Nat := 1024 * 1024
 structure MemoryPolicy where
   /-- The size of the address space. -/
   limitBytes : Nat := 4096 * mib
-  /-- Room an import must find.  `import Lean` took up to 584 MiB when measured. -/
-  importReserveBytes : Nat := 640 * mib
+  /--
+  Room an import must find.  With the WebAssembly build of Lean 4.36.0, `import Init` took
+  370 MiB and `import Lean` 1847 MiB when measured; the JupyterLite kernel sets it from its
+  bundle's packs.
+  -/
+  importReserveBytes : Nat := 2048 * mib
   /-- Allocated bytes above which the frontend is told to expect a restart. -/
   warnBytes : Nat := 3072 * mib
   deriving BEq, Repr
@@ -84,8 +88,8 @@ def memoryRefusal (usedBytes : Nat) : String :=
   "Restart the kernel to import it. Cells without new imports still work."
 
 /-- Warns once memory runs low. -/
-def memoryNotice (usedBytes : Nat) : String :=
-  s!"leanpyter: {usedBytes / mib} MiB of the 4096 MiB address space is in use. " ++
+def memoryNotice (usedBytes limitBytes : Nat) : String :=
+  s!"leanpyter: {usedBytes / mib} MiB of the {limitBytes / mib} MiB address space is in use. " ++
   "If it runs out the kernel stops and the notebook's state is lost.\n"
 
 /--
@@ -97,13 +101,6 @@ def browserHint? (error : String) : Option String :=
     some ("leanpyter: this runs in a browser, which cannot start other processes or " ++
       "use the operating system's services. Tactics such as `bv_decide` need the " ++
       "`cadical` program and do not work here.\n")
-  else if (error.splitOn "is not accessible here").length > 1 then
-    some ("leanpyter: browser builds of Lean only ship the public part of each " ++
-      "module, so this library function cannot be run by `#eval`. A native kernel " ++
-      "can run it.\n")
-  else if (error.splitOn "<not imported>").length > 1 then
-    some ("leanpyter: browser builds of Lean only ship the public part of each " ++
-      "module, so private definitions and proofs are not available.\n")
   else none
 
 /-- The text between the first `opening` and the `closing` after it. -/
@@ -187,9 +184,9 @@ def Session.memoryRefusal? (s : Session) (req : ExecuteRequest) : IO (Option Str
 
 /--
 Imports a cell's modules on the calling thread and leaves the result for its task.
-The file system lives on this thread: from another thread each file operation has
-to wait for this one to pick it up, about a millisecond while it polls, and an
-import makes tens of thousands of them (0.3 s here, 21 s from a task for `Init`).
+The file system lives on this thread, and other threads reach it through
+Emscripten's proxying.  That was expected to be slow, but with Emscripten 6.0.13 in
+Firefox, `Lean.importModules` of `Init` took 0.33 s from a cell's thread too.
 -/
 def Session.importFirst (s : Session) (req : ExecuteRequest) : IO Unit := do
   let engine ← s.notebook.engine.get
@@ -201,14 +198,13 @@ def Session.importFirst (s : Session) (req : ExecuteRequest) : IO Unit := do
     let (env, added) ← importWithInitializers ictx header opts s.notebook.importer
     s.imported.set (some (importKey header, env, added))
 
-/-- Warns when memory first runs low. -/
-def Session.warnAboutMemory (s : Session) : IO Unit := do
-  let used ← s.host.heapUsedBytes
+/-- Warns when memory first runs low, given the bytes in use. -/
+def Session.warnAboutMemory (s : Session) (used : Nat) : IO Unit := do
   if used < s.config.memory.warnBytes then
     s.warned.set false
   else unless ← s.warned.get do
     s.warned.set true
-    s.frontend.stream "stderr" (memoryNotice used)
+    s.frontend.stream "stderr" (memoryNotice used s.config.memory.limitBytes)
 
 /-- Reports an execution's failure as outputs, with hints where the error needs one. -/
 def Session.reportFailure (s : Session) (req : ExecuteRequest) (outcome : CodeOutcome) : IO Unit := do
@@ -228,6 +224,12 @@ def withMissingModule (metadata : Json) (outcome : CodeOutcome) : Json :=
     metadata.setObjVal! "leanpyter" (inner.setObjVal! "missingModule" (toJson missing))
   | _, _ => metadata
 
+/-- Adds the bytes in use after the execution, for frontends that show them. -/
+def withHeapUsed (metadata : Json) (used : Nat) : Json :=
+  match metadata.getObjVal? "leanpyter" with
+  | .ok inner => metadata.setObjVal! "leanpyter" (inner.setObjVal! "heapUsedBytes" (toJson used))
+  | .error _ => metadata
+
 /-- Runs an execute request: the content of `execute_reply`, and its metadata. -/
 def Session.execute (s : Session) (content : Json) : IO Json := do
   let req := ExecuteRequest.ofContent content
@@ -239,11 +241,13 @@ def Session.execute (s : Session) (content : Json) : IO Json := do
     | none =>
       s.importFirst req
       Leanpyter.Service.execute s.notebook s.frontend req count
-  unless req.silent do s.warnAboutMemory
+  let used ← s.host.heapUsedBytes
+  unless req.silent do s.warnAboutMemory used
   s.drain
   s.reportFailure req outcome
   let (reply, metadata) := executeReply count outcome
-  return Json.mkObj [("content", reply), ("metadata", withMissingModule metadata outcome)]
+  let metadata := withHeapUsed (withMissingModule metadata outcome) used
+  return Json.mkObj [("content", reply), ("metadata", metadata)]
 
 /-- A reply with status `ok` and these fields. -/
 def okContent (fields : List (String × Json)) : Json :=

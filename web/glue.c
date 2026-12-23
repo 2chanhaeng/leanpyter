@@ -7,10 +7,10 @@
  * `leanpyter_web_interrupt_flag` returns, since the worker's thread is busy
  * running the request.
  */
-#include <malloc.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <emscripten.h>
 #include <lean/lean.h>
@@ -41,8 +41,18 @@ LEAN_EXPORT lean_obj_res leanpyter_web_clear_interrupt(void) {
   return lean_io_result_mk_ok(lean_box(0));
 }
 
+/* The allocator below mimalloc (`-sMALLOC=mimalloc`), which takes memory with `sbrk`. */
+extern size_t emmalloc_free_dynamic_memory(void);
+
+/*
+ * Bytes of the address space in use: everything below the end of the heap (static data, the main
+ * thread's stack, and the heap), less the free memory of emmalloc.  The pages that mimalloc holds
+ * count as used even when Lean freed them, so this is an upper bound of what is allocated.  mimalloc
+ * has no `mallinfo`.
+ */
 LEAN_EXPORT lean_obj_res leanpyter_web_heap_used(void) {
-  return lean_io_result_mk_ok(lean_box_uint32((uint32_t)mallinfo().uordblks));
+  size_t used = (size_t)sbrk(0) - emmalloc_free_dynamic_memory();
+  return lean_io_result_mk_ok(lean_box_uint32((uint32_t)used));
 }
 
 /* A `malloc`ed copy of an IO result's string, for JavaScript to free. */

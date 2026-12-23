@@ -59,8 +59,8 @@ def statusOf (reply : Json) : String :=
 
 /-- Cells run, keep their state, and report like the kernel. -/
 def executionChecks : IO (Array String) := do
-  let (h, s) ← session
-  let (r1, _) ← run s "def x := 41\n#eval x + 1"
+  let (h, s) ← session (used := 7)
+  let (r1, m1) ← run s "def x := 41\n#eval x + 1"
   let out1 ← takeStdout h
   let (r2, m2) ← run s "#eval x +"
   let _ ← takeStdout h
@@ -69,6 +69,7 @@ def executionChecks : IO (Array String) := do
   return checkEq "ok status" (statusOf r1) "ok"
     ++ checkEq "stdout" out1 "42\n"
     ++ checkEq "count" (fieldOf r1 "execution_count") "1"
+    ++ checkEq "bytes in use" (fieldOf (m1.getObjValD "leanpyter") "heapUsedBytes") "7"
     ++ checkEq "error status" (statusOf r2) "error"
     ++ check (fieldOf (m2.getObjValD "leanpyter") "diagnostics" != "[]") "diagnostics are reported"
     ++ checkEq "magic" (statusOf r3) "ok"
@@ -131,10 +132,10 @@ def memoryChecks : IO (Array String) := do
     ++ check (refusedEmitted.any (fieldOf · "type" == "\"error\"")) "a refusal is published as an error"
     ++ checkEq "a remembered import still runs" (statusOf cached) "ok"
     ++ check ((cachedOut.splitOn "5\n").length > 1) s!"remembered import output: {cachedOut}"
-    ++ check ((refusedOut.splitOn "MiB of the 4096 MiB").length > 1) s!"memory warning: {refusedOut}"
-    ++ check ((cachedOut.splitOn "MiB of the 4096 MiB").length == 1) "the warning is given once"
+    ++ check ((refusedOut.splitOn "MiB of the 1000 MiB").length > 1) s!"memory warning: {refusedOut}"
+    ++ check ((cachedOut.splitOn "MiB of the 1000 MiB").length == 1) "the warning is given once"
     ++ checkEq "a cell without imports still runs" (statusOf plain) "ok"
-    ++ check ((plainOut.splitOn "MiB of the 4096 MiB").length == 1) "the warning is given once"
+    ++ check ((plainOut.splitOn "MiB of the 1000 MiB").length == 1) "the warning is given once"
     ++ checkEq "an import runs again once memory is free" (statusOf later) "ok"
 
 /-- The memory policy's boundary. -/
@@ -153,7 +154,8 @@ def hintChecks : IO (Array String) := do
     ++ checkEq "object file" (missingModule? "object file '/lib/lean/Std.olean' of module Std does not exist") (some "Std")
     ++ checkEq "other error" (missingModule? "Unknown identifier `x`") none
     ++ check (browserHint? "unsupported operation (error code: 52, function not implemented)").isSome "process hint"
-    ++ check (browserHint? "Invalid `meta` definition `_eval`, `HashSet.insert` is not accessible here").isSome "access hint"
+    ++ check (browserHint? "Invalid `meta` definition `_eval`, `HashSet.insert` is not accessible here").isNone
+      "no hint for module system errors, which native Lean gives too"
     ++ check (browserHint? "Unknown identifier `x`").isNone "no hint for ordinary errors"
 
 /-- An interrupt request stops the running cell through the host's flag. -/
