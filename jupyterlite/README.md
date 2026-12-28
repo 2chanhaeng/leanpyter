@@ -7,7 +7,7 @@ that elaborates cells, completes, shows hovers, and interrupts, like the
 native kernel.
 
 `mise run web:build` in the repository links the real bundle against a
-WebAssembly build of Lean 4.36.0 (_../web/README.md_). The unit and
+WebAssembly build of Lean 4.37.1 (_../web/README.md_). The unit and
 integration tests here run against a mock of the Emscripten module that
 implements the contract of _../web/README.md_; `mise run web:e2e` runs real
 Lean in headless Firefox. [What the wasm bundle must
@@ -155,10 +155,10 @@ which needs only Node.
 - `verify` checks every part, every decoded file, and every `.olean` file
   with the same code the worker uses.
 
-For Lean 4.36.0 the binary (122.1 MiB) became 21.3 MiB in two parts, and
-the packs `Init` (3340 files, 260.1 MiB) 115.6 MiB in 6 parts, `Std` (2495
-files, 208.7 MiB) 90.1 MiB in 5, and `Lean` (6260 files, 838.7 MiB) 332.6
-MiB in 17. `import Lean` thus downloads 560 MiB once.
+For Lean 4.37.1 the binary (129.5 MiB) became 22.7 MiB in two parts, and
+the packs `Init` (3390 files, 280.6 MiB) 124.6 MiB in 7 parts, `Std` (2520
+files, 229.0 MiB) 98.9 MiB in 5, and `Lean` (6510 files, 927.7 MiB) 365.3
+MiB in 19. `import Lean` thus downloads 611 MiB once.
 
 ## Assembling a site
 
@@ -285,7 +285,7 @@ kernel starts a module worker (_lib/leanpyter.worker.js_), which:
 5. loads the `preload` packs.
 
 `kernel_info` names the build: “leanpyter 0.1.0 in the browser (Lean
-4.36.0, githash 611c117b…)”.
+4.37.1, githash 6be762c4…)”.
 
 Requests run one at a time. An execution sends `execute_input`, waits for
 Lean and for the packs of `Init` and the libraries its header imports,
@@ -330,7 +330,7 @@ refused.
 ```json
 {
   "format": 1,
-  "lean": { "version": "4.36.0", "githash": "611c117b…" },
+  "lean": { "version": "4.37.1", "githash": "6be762c4…" },
   "entry": "leanpyter.mjs",
   "wasm": "leanpyter.wasm",
   "packIndex": "packs/index.json",
@@ -356,7 +356,7 @@ decoded content:
 ```json
 {
   "format": 1,
-  "lean": { "version": "4.36.0", "githash": "611c117b…" },
+  "lean": { "version": "4.37.1", "githash": "6be762c4…" },
   "packs": {
     "Std": {
       "encoding": "gzip",

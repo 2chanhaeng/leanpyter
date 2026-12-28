@@ -17,8 +17,8 @@
 set -euo pipefail
 
 # This project's WebAssembly build of Lean (script/wasm/ of the fork), for lean-toolchain.
-DEFAULT_PACKAGE=https://github.com/2chanhaeng/lean4/releases/download/wasm-v4.36.0/lean-4.36.0-wasm32-fork-0fda96ea19b7.tar.zst
-DEFAULT_PACKAGE_SHA256=63e276b62205596510f551c0517c29adeec93d3011d77f8ffe29a52b2dba3e23
+DEFAULT_PACKAGE=https://github.com/2chanhaeng/lean4/releases/download/wasm-v4.37.1/lean-4.37.1-wasm32-fork-3977f7097946.tar.zst
+DEFAULT_PACKAGE_SHA256=770fd383bc707a7d7aa4ab6c24455ce2c2a7e13e94009d5662c8bf3e7641dd19
 ARCHIVE_SUFFIX=.tar.zst
 IMAGE_NAME=leanpyter-emsdk
 EMSCRIPTEN_CACHE=/emsdk/upstream/emscripten/cache

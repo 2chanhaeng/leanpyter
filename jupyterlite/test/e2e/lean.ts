@@ -496,7 +496,7 @@ await withFirefox({ site, firefox: values.firefox, timeoutMs: TIMEOUT_MS }, asyn
   measure("heap after import Init", mib(first.metadata?.leanpyter?.heapUsedBytes));
 
   const lean = (await call(page, "run", "import Lean\n#eval Lean.versionString")) as Run;
-  check("import Lean", streamText(lean) === '"4.36.0"\n', summary(lean));
+  check("import Lean", streamText(lean) === '"4.37.1"\n', summary(lean));
   measure("import Lean cell (download of Std and Lean, import)", seconds(lean.ms));
   measure("import Lean cell: downloads", loadTimes(lean));
   measure("heap after import Lean", mib(lean.metadata?.leanpyter?.heapUsedBytes));

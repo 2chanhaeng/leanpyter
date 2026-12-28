@@ -125,7 +125,7 @@ mise run install-kernel --name lean-mathlib --project ~/src/my-mathlib-project
 _jupyterlite/_ is a [JupyterLite] kernel that runs leanpyter compiled to
 WebAssembly in a Web Worker, so a static site can run Lean notebooks without
 a server. Lean's WebAssembly build comes from this project's build of Lean
-v4.36.0 for wasm32; Docker links leanpyter against it:
+v4.37.1 for wasm32; Docker links leanpyter against it:
 
 ```sh
 mise run web:build   # .lake/build/wasm/bundle
@@ -138,7 +138,7 @@ mise run web:e2e     # real Lean cells in headless Firefox
 until Ctrl+C.
 _jupyterlite/README.md_ explains how to assemble and serve a site, and
 _web/README.md_ the build and its limits. `import Lean` downloads about
-560 MiB once and takes about 2.2 GiB of the 4 GiB of WebAssembly memory.
+610 MiB once and takes about 2.2 GiB of the 4 GiB of WebAssembly memory.
 The bundle holds only `Init`, `Std`, and `Lean`, so Mathlib is not
 available, and deep recursion ends the session. Only headless Firefox has
 been tested.

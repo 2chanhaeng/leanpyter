@@ -3,7 +3,7 @@
 `LeanpyterWeb` and _glue.c_ are the kernel without ZeroMQ, for a WebAssembly
 build of Lean running in a Web Worker. The JupyterLite kernel in _jupyterlite/_
 runs them. Upstream Lean stopped publishing WebAssembly builds after v4.15.0,
-so this project links against its own build of Lean v4.36.0 for wasm32 (an
+so this project links against its own build of Lean v4.37.1 for wasm32 (an
 unofficial fork with `script/wasm/`, not a release of the Lean FRO).
 
 The C files generated from these modules must come from the same Lean commit as
@@ -67,7 +67,7 @@ _mise.local.toml_:
 
 ```toml
 [env]
-LEANPYTER_LEAN_WASM = "/path/to/lean-4.36.0-wasm32-fork-<commit>.tar.zst"
+LEANPYTER_LEAN_WASM = "/path/to/lean-4.37.1-wasm32-fork-<commit>.tar.zst"
 ```
 
 The package must contain what the fork's `script/wasm/` packages: `lib/lean`
