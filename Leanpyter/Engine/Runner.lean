@@ -162,6 +162,24 @@ def initOnlyState (opts : Options) (importer : Importer := freshImport) : IO Com
   let (header, _, messages) ← Parser.parseHeader ictx
   return (← processImports ictx header messages opts importer).1
 
+/-- Syntax without its positions, as of a text that is no longer the one being read. -/
+partial def withoutPositions : Syntax → Syntax
+  | .node _ kind args => .node .none kind (args.map withoutPositions)
+  | .atom _ val => .atom .none val
+  | .ident _ rawVal val preresolved => .ident .none rawVal val preresolved
+  | .missing => .missing
+
+/--
+Takes the positions from the `variable` binders a cell leaves open.  Lean
+elaborates them again in every later declaration; their positions are in this
+cell's text, and in the next cell's they would lie inside whatever command
+is there, where the unused-variables linter takes them for binders of that
+command and reports them.
+-/
+def detachVariables (st : Command.State) : Command.State :=
+  { st with scopes := st.scopes.map fun scope =>
+      { scope with varDecls := scope.varDecls.map fun decl => ⟨withoutPositions decl.raw⟩ } }
+
 /--
 Runs one cell.  A cell that starts with `import` (or the first cell) gets a
 fresh environment; any other cell continues from `prev?`.  `onCommand` gets
@@ -195,8 +213,8 @@ def runCell (input : String) (prev? : Option Command.State) (opts : Options := {
     return { state, base := state, inputCtx := ictx, headerMessages := headerMessages.toArray
              commands := #[], cancelled := false }
   let (state, commands, cancelled) ← processCommands ictx ps st cancelTk? onCommand
-  return { state, base := st, inputCtx := ictx, headerMessages := headerMessages.toArray
-           commands, cancelled }
+  return { state := detachVariables state, base := st, inputCtx := ictx
+           headerMessages := headerMessages.toArray, commands, cancelled }
 
 end Leanpyter.Engine
 

@@ -77,6 +77,19 @@ def scopeChecks : IO (Array String) := do
   return checkEq "set_option persists" rs[1]! #[.stdout "@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)) : Nat\n"]
     ++ checkEq "namespace and open persist" rs[4]! #[.stdout "Foo.y : Nat\n"]
 
+/--
+`variable`s stay open across cells, and a later cell's commands, whose text
+lies where the binders did in their own cell, are not told the binders are
+unused.
+-/
+def variableChecks : IO (Array String) := do
+  let rs ← runCells [
+    "variable (b : Nat) (n m : Nat)",
+    "example : 1 = 1 := rfl\n\nexample : 2 = 2 := rfl",
+    "theorem uses : b = b := rfl\n#check uses"]
+  return checkEq "no warning of variables of another cell" rs[1]! #[]
+    ++ checkEq "variables persist" rs[2]! #[.stdout "uses (b : Nat) : b = b\n"]
+
 /-- A cell starting with `import` gets a fresh environment. -/
 def importChecks : IO (Array String) := do
   let rs ← runCells ["def x := 1", "import Lean\n#check Lean.Expr", "#check x"]
@@ -169,6 +182,7 @@ def suite : Suite where
   run := do
     discard initSearchPath
     return (← cellChecks) ++ (← robustnessChecks) ++ (← snapshotChecks) ++ (← scopeChecks)
+      ++ (← variableChecks)
       ++ (← importChecks) ++ (← cancelChecks) ++ magicChecks
       ++ coalesceChecks ++ (← projectChecks)
 
