@@ -143,7 +143,12 @@ which needs only Node.
   the library (“depends on declaration ... which has no executable code”).
   `--library` limits the packs; `--extension` changes the file types.
 - The libraries a pack needs are read from the `directImports` of its
-  `.ilean` files; `--requires Lib=A,B` adds more.
+  `.ilean` files; `--requires Lib=A,B` adds more. A requirement on a library
+  that is not packed in the same run is dropped, unless `--external <name>`
+  says that the library is packed elsewhere: `leanpyter-pack packs`, which
+  only writes packs to add to a bundle, is told the bundle's packs that way
+  (`--external Init --external Std --external Lean`), so that the page
+  loads them first.
 - The Lean version and githash come from the `.olean` headers, which must
   all agree. `.olean` files only load in the Lean build that wrote them, so
   they must come from the WebAssembly build of Lean, not a native one.

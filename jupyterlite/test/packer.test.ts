@@ -123,6 +123,16 @@ suite("packs", () => {
     assert.equal(index.packs["Extra"], undefined);
   });
 
+  test("a requirement on a library packed elsewhere is kept", async () => {
+    const { index } = await packFake({
+      requires: { Lean: ["Std", "Mathlib"] },
+      only: ["Lean"],
+      external: ["Std", "Init"],
+    });
+    assert.deepEqual(index.packs["Lean"]!.requires, ["Std"]);
+    assert.deepEqual(Object.keys(index.packs), ["Lean"]);
+  });
+
   test("parts stay within the part size", async () => {
     const { out, index } = await packFake({ partSize: 1000 });
     for (const pack of Object.values(index.packs)) {

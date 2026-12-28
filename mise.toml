@@ -160,7 +160,7 @@ run = ["npm run build", "npm run build:packer"]
 
 [tasks.lint]
 description = "Check the GitHub Actions workflows, shell scripts, and formatting"
-run = ["actionlint", "shellcheck web/*.sh", "oxfmt --check {{vars.fmt_paths}}"]
+run = ["actionlint", "shellcheck -x web/*.sh web/libs/*.sh", "oxfmt --check {{vars.fmt_paths}}"]
 
 [tasks.fmt]
 description = "Format Markdown, TOML, YAML, JSON, and TypeScript files"

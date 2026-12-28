@@ -61,7 +61,7 @@ _jupyterlite/README.md_ describes the site and when `web:serve` rebuilds it.
 | `LEANPYTER_EMCACHE_VOLUME`   | The Docker volume of Emscripten's cache                                                    |
 
 By default the build downloads this project's package, whose URL and SHA-256
-are `DEFAULT_PACKAGE` and `DEFAULT_PACKAGE_SHA256` in _build.sh_. To link
+are `DEFAULT_PACKAGE` and `DEFAULT_PACKAGE_SHA256` in _common.sh_. To link
 against another build of Lean, set one variable, for example in
 _mise.local.toml_:
 
@@ -76,6 +76,43 @@ with `libInit.a`, `libStd.a`, `libLean.a`, `libleancpp.a`, `libleanrt.a`,
 _BUILD-INFO.txt_ and _wasm_symbols.py_ (one that accepts `--no-entry`, which
 older packages lack). Its Lean commit must be the one of
 _lean-toolchain_, and its Emscripten version the one of _Dockerfile_.
+
+## Building libraries
+
+The bundle holds `Init`, `Std`, and `Lean`. A notebook that imports another
+library needs that library's `.olean` files written by the same WebAssembly
+build of Lean: those of native Lean are 64-bit, and the kernel does not read
+them. _libs.sh_ compiles a Lake project and the packages it requires with the
+package's `lean.js`:
+
+```sh
+web/libs.sh <project> [--out <tree>] [<target>...]
+```
+
+- `<project>` is a Lake project whose _lean-toolchain_ is this repository's.
+  `<target>` is what `lake build` builds; by default the project's default
+  targets.
+- Lake is not built for WebAssembly, so the build runs in Docker
+  (_libs/Dockerfile_: Node.js and the native Lake of the same release) with
+  `lean.js` as Lake's `lean` (`LAKE_OVERRIDE_LEAN`, `LEAN_SYSROOT`). The
+  project is mounted read-only and copied without its native build products
+  into a work directory, _.lake/build/wasm/libs/<name>-<hash of its path>/_,
+  which keeps what was built: a second run compiles only what changed.
+- The result is one tree of the `.olean`, `.olean.server`, `.olean.private`,
+  `.ilean`, `.ir`, and `.ir.sig` files of the project and of its packages,
+  at `--out` (by default _lib/_ in the work directory), which is replaced.
+  `leanpyter-pack packs --lib <tree> --external Init --external Std
+  --external Lean` makes a pack of every library in it
+  (_../jupyterlite/README.md_).
+- Each `lean.js` process may take 4 GiB, so as many modules are compiled at
+  once as Docker has CPUs and 4.3 GB of memory for each
+  (`LEANPYTER_LIBS_JOBS` sets the number). A module that imports `Lean` starts
+  at about 2 GiB, so the package's `lean.js` must be one that can grow to
+  4 GiB (`-sMAXIMUM_MEMORY=4GB` in the fork's build); with a package whose
+  `lean.js` stops at 2 GiB, such modules fail with an out-of-memory error.
+
+It reads `LEANPYTER_LEAN_WASM`, `LEANPYTER_LEAN_WASM_SHA256`, and
+`LEANPYTER_WEB_BUILD_DIR` as the build of the bundle does.
 
 ## Requests
 

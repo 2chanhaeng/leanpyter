@@ -63,6 +63,11 @@ export interface PackOptions {
   readonly only: readonly string[];
   /** Requirements added to those found in `.ilean` files. */
   readonly requires: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Libraries packed elsewhere, as those of the bundle these packs are added
+   * to: a requirement on one is kept, though no pack of it is written here.
+   */
+  readonly external?: readonly string[];
   readonly log: (text: string) => void;
 }
 
@@ -130,6 +135,7 @@ export const writePacks = async (
   const libraries =
     options.only.length === 0 ? found : found.filter((l) => options.only.includes(l.name));
   const names = new Set(libraries.map((l) => l.name));
+  const known = new Set([...names, ...(options.external ?? [])]);
   const fromHeaders = await leanBuildOf(libraries);
   const lean = {
     version: override?.version ?? fromHeaders?.version,
@@ -155,12 +161,12 @@ export const writePacks = async (
     const wanted = [
       ...new Set([...library.imports, ...(options.requires[library.name] ?? [])]),
     ].sort();
-    const absent = wanted.filter((n) => !names.has(n));
+    const absent = wanted.filter((n) => !known.has(n));
     if (absent.length > 0)
       options.log(`${library.name} imports ${absent.join(", ")}, which is not packed`);
     packs[library.name] = await writePack(
       library,
-      wanted.filter((n) => names.has(n)),
+      wanted.filter((n) => known.has(n)),
       options,
     );
     options.log(

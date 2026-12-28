@@ -139,8 +139,10 @@ until Ctrl+C.
 _jupyterlite/README.md_ explains how to assemble and serve a site, and
 _web/README.md_ the build and its limits. `import Lean` downloads about
 610 MiB once and takes about 2.2 GiB of the 4 GiB of WebAssembly memory.
-The bundle holds only `Init`, `Std`, and `Lean`, so Mathlib is not
-available, and deep recursion ends the session. Only headless Firefox has
+The bundle holds only `Init`, `Std`, and `Lean`; `web/libs.sh` compiles the
+libraries of a Lake project for the browser, to be packed beside them
+(_web/README.md_). Mathlib has not been tried, and deep recursion ends the
+session. Only headless Firefox has
 been tested.
 
 [JupyterLite]: https://jupyterlite.readthedocs.io/

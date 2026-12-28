@@ -31,6 +31,8 @@ options:
   --library <name>        pack only this library (repeatable; default all)
   --extension <ext>       pack files with this extension (repeatable; default ${DEFAULT_EXTENSIONS.join(" ")})
   --requires <lib=a,b>    add libraries that <lib> needs, besides those its .ilean files import
+  --external <name>       a library packed elsewhere, as in the bundle the packs are added to:
+                          requirements on it are kept (repeatable)
   --lean-version <v>      Lean version, when no .olean file says it
   --githash <hash>        Lean githash, when no .olean file says it`;
 
@@ -71,6 +73,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       library: { type: "string", multiple: true, default: [] },
       extension: { type: "string", multiple: true, default: [] },
       requires: { type: "string", multiple: true, default: [] },
+      external: { type: "string", multiple: true, default: [] },
       "lean-version": { type: "string" },
       githash: { type: "string" },
       help: { type: "boolean", default: false },
@@ -93,6 +96,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     extensions: values.extension.length === 0 ? DEFAULT_EXTENSIONS : values.extension,
     only: values.library,
     requires: parseRequires(values.requires),
+    external: values.external,
     log,
   };
   const leanOverride = {
