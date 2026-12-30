@@ -11,10 +11,13 @@ frontend such as JupyterLite builds the wire messages itself, so requests and
 replies here are the `content` of Jupyter messages, as JSON.  Nothing here
 touches the operating system: what the browser provides comes through `Host`.
 
-Cells run on a task while the calling thread waits and polls, so that they can be
-interrupted.  That thread is the only one allowed to call `Host.emit`, because it
-is the worker's JavaScript thread, so streams are queued and emitted from the
-polling loop.
+Cells run on a thread of the session's own while the calling thread waits and
+polls, so that they can be interrupted, and speculation on another, so that
+speculation that ignores cancellation does not hold up cells.  Threads started for
+each request would each keep their memory, 8 MiB of stack and more, until the
+worker returns to its event loop (see `Leanpyter.Service.Spawner`).  The calling
+thread is the only one allowed to call `Host.emit`, because it is the worker's
+JavaScript thread, so streams are queued and emitted from the polling loop.
 
 Importing costs hundreds of MiB, `import Lean` almost 2 GiB, that are not given
 back, and the address space ends at 4 GiB, where the runtime exits and every
@@ -37,6 +40,12 @@ structure Host where
   clearInterrupt : IO Unit
   /-- Bytes allocated on the WebAssembly heap. -/
   heapUsedBytes : IO Nat
+  /--
+  Resets the current thread's count of the kernel's heartbeats.  Lean's runtime does
+  so when a task starts, and the kernel's `maxHeartbeats` limit is on that count; the
+  session's threads run each request after this instead.
+  -/
+  resetKernelHeartbeats : BaseIO Unit
 
 /-- One MiB in bytes. -/
 def mib : Nat := 1024 * 1024
@@ -140,12 +149,17 @@ def takeImported (imported : IO.Ref (Option (String × Lean.Environment × Lean.
     importer header opts messages ictx
   | none => importer header opts messages ictx
 
-/-- Starts a session whose cells share imports. -/
+/--
+Starts a session whose cells share imports, with its threads for cells and for
+speculation; they end when the session is dropped.
+-/
 def Session.new (host : Host) (config : Config := {}) : IO Session := do
   let cache ← IO.mkRef {}
   let imported ← IO.mkRef none
   return { notebook := ← Notebook.new { snapshotLimit := config.snapshotLimit }
              (importer := takeImported imported (cachedImport cache))
+             (cellThread := ← Spawner.ownThread host.resetKernelHeartbeats)
+             (speculationThread := ← Spawner.ownThread host.resetKernelHeartbeats)
            host, config, cache, streams := ← IO.mkRef #[], warned := ← IO.mkRef false, imported }
 
 /-- Sends the queued stream outputs to the frontend. -/

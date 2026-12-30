@@ -409,8 +409,8 @@ way, with Emscripten 6.0.13; the settings are its own.
   every thread that can exist at once, since a thread cannot start while the
   worker's thread is blocked in `leanpyter_web_call` unless its Web Worker
   already exists: the task manager's workers (`WORKERS`, 4, in
-  _../web/glue.c_), which are never given back, the dedicated thread of a
-  running cell and of a speculation, and any other task Lean starts with
+  _../web/glue.c_), which are never given back, the session's threads for
+  cells and for speculation, and any other task Lean starts with
   `prio := .dedicated`. With `STRICT=2` a thread that does not fit fails to
   start instead of hanging the kernel; Lean does not catch that, so the
   runtime dies (in Firefox, 8 dedicated tasks at once ran and 32 did not).

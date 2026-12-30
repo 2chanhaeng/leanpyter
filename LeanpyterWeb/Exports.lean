@@ -29,12 +29,17 @@ opaque clearInterruptFlag : IO Unit
 @[extern "leanpyter_web_heap_used"]
 opaque heapUsed : IO UInt32
 
+/-- Resets the current thread's count of the kernel's heartbeats. -/
+@[extern "leanpyter_web_reset_kernel_heartbeats"]
+opaque resetKernelHeartbeats : BaseIO Unit
+
 /-- The host that the glue code provides. -/
 def glueHost : Host where
   emit j := emitText j.compress
   interrupted := interruptedFlag
   clearInterrupt := clearInterruptFlag
   heapUsedBytes := UInt32.toNat <$> heapUsed
+  resetKernelHeartbeats := resetKernelHeartbeats
 
 /-- The session of this worker, once started. -/
 initialize current : IO.Ref (Option Session) ← IO.mkRef none

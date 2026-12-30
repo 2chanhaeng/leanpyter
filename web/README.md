@@ -158,11 +158,20 @@ kernel-checked `decide` stopped 1 s after the interrupt.
 
 ## Threads
 
-Cells and speculation (completion, hover) run on a thread of their own while
-the worker's thread polls; Lean's task manager has 4 workers (`WORKERS` in
-_glue.c_). Workers of the task manager are never given back. A thread can only
-start while the worker's thread is blocked in a call if its Web Worker already
-exists, so the module is linked with a pool of 12 workers and
+Cells run on a thread of the session's own, and speculation (completion, hover)
+on another, while the worker's thread polls; Lean's task manager has 4 workers
+(`WORKERS` in _glue.c_). These threads are not given back while the session
+lives. Emscripten frees the memory of a thread that ended, its 8 MiB stack and
+its allocator's pages, and gives its Web Worker back to the pool only when the
+worker's thread returns to the event loop. With a new thread for each request,
+30 executions in a row in Node.js held 15 MiB more each and each took a Web
+Worker. A task that a cell starts with `prio := .dedicated` still gets a thread
+of its own, which costs as much until the call returns. Lean resets the count
+of the kernel's heartbeats (`maxHeartbeats`) when a task starts, so the
+session's threads reset it before each request.
+
+A thread can only start while the worker's thread is blocked in a call if its
+Web Worker already exists, so the module is linked with a pool of 12 workers and
 `PTHREAD_POOL_SIZE_STRICT=2`, which makes a thread that does not fit fail to
 start instead of waiting forever. Lean does not survive that failure: in
 Firefox, a cell that waited for 8 tasks with `prio := .dedicated` ran, and one

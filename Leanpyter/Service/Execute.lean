@@ -200,14 +200,14 @@ partial def awaitCell (f : Frontend) (silent : Bool) (tk : IO.CancelToken)
   awaitCell f silent tk task interruptedAt (warned || overdue)
 
 /--
-Runs `act` on a dedicated thread with a fresh cancellation token registered for
-interrupts, and waits for it.
+Runs `act` on the notebook's cell thread with a fresh cancellation token
+registered for interrupts, and waits for it.
 -/
 def runCancellable (n : Notebook) (f : Frontend) (silent : Bool) (act : IO.CancelToken → IO α) :
     IO α := do
   let tk ← IO.CancelToken.new
   n.currentCancel.set (some tk)
-  let task ← IO.asTask (prio := .dedicated) (act tk)
+  let task ← n.cellThread.run (act tk)
   try awaitCell f silent tk task finally n.currentCancel.set none
 
 /--

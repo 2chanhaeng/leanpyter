@@ -29,6 +29,7 @@ def FakeHost.host (h : FakeHost) : Host where
   interrupted := h.interrupt.get
   clearInterrupt := h.interrupt.set false
   heapUsedBytes := h.used.get
+  resetKernelHeartbeats := pure ()
 
 /-- A session over a recording host. -/
 def session (used : Nat := 0) (config : Config := {}) : IO (FakeHost × Session) := do
@@ -173,6 +174,28 @@ def interruptChecks : IO (Array String) := do
   return checkEq "a stale interrupt is ignored" (statusOf cleared) "ok"
     ++ checkEq "interrupted name" (fieldOf stopped "ename") "\"Interrupted\""
 
+/-- A thread of its own runs the jobs in order, each after `beforeJob`, not on the caller's thread. -/
+def spawnerChecks : IO (Array String) := do
+  let log ← IO.mkRef (#[] : Array String)
+  let spawner ← Leanpyter.Service.Spawner.ownThread (log.modify (·.push "before"))
+  let tasks ← (List.range 3).mapM fun i => spawner.run do
+    log.modify (·.push s!"job {i}")
+    IO.getTID
+  let threads ← tasks.mapM fun t => do IO.ofExcept (← IO.wait t)
+  return checkEq "order" (← log.get) #["before", "job 0", "before", "job 1", "before", "job 2"]
+    ++ checkEq "one thread" threads.eraseDups.length 1
+    ++ check (!threads.contains (← IO.getTID)) "not the caller's thread"
+
+/-- Cells run on the session's thread, the same for every cell. -/
+def cellThreadChecks : IO (Array String) := do
+  let (h, s) ← session
+  let _ ← run s "#eval IO.getTID"
+  let first ← takeStdout h
+  let _ ← run s "#eval IO.getTID"
+  let second ← takeStdout h
+  return checkEq "the same thread" second first
+    ++ check (first != s!"{← IO.getTID}\n") "not the caller's thread"
+
 /-- Strings are rebuilt from characters, with multi-byte ones. -/
 def charChecks : Array String :=
   checkEq "whole string" (stringOfChars "aλ→b".toList) "aλ→b"
@@ -209,6 +232,7 @@ def suite : Suite where
   run := do
     return (← executionChecks) ++ (← editingChecks) ++ (← importSharingChecks)
       ++ (← memoryChecks) ++ policyChecks ++ (← hintChecks) ++ (← interruptChecks)
+      ++ (← spawnerChecks) ++ (← cellThreadChecks)
       ++ charChecks ++ configChecks ++ (← snapshotChecks) ++ (← requestChecks)
 
 end Tests.Web

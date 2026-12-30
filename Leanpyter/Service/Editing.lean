@@ -71,18 +71,18 @@ def speculationStillRunning (n : Notebook) : IO Bool := do
   | none => return false
 
 /--
-Runs speculative work on its own thread with a cancellation token that
-interrupts and the timeout set, answering `fallback` if it does not stop in
-time.  Code that ignores the token, such as a looping user-defined
-elaborator, then keeps running on its thread, but the caller goes on;
-until it ends, further speculation answers `fallback` at once.
+Runs speculative work on the notebook's speculation thread with a
+cancellation token that interrupts and the timeout set, answering `fallback`
+if it does not stop in time.  Code that ignores the token, such as a looping
+user-defined elaborator, then keeps running on its thread, but the caller
+goes on; until it ends, further speculation answers `fallback` at once.
 -/
 def withSpeculationBudget (n : Notebook) (fallback : α) (act : IO.CancelToken → IO α) :
     IO α := do
   if ← speculationStillRunning n then return fallback
   let tk ← IO.CancelToken.new
   n.currentCancel.set (some tk)
-  let task ← IO.asTask (prio := .dedicated) (act tk)
+  let task ← n.speculationThread.run (act tk)
   try
     match ← awaitSpeculation tk task (← IO.monoMsNow) with
     | some a => return a

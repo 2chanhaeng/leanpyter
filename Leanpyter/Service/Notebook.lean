@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import Leanpyter.Engine.Runner
 import Leanpyter.Engine.State
+import Leanpyter.Service.Spawner
 
 /-!
 # Notebook state
@@ -31,13 +32,18 @@ structure Notebook where
   importer : Engine.Importer := Engine.freshImport
   /-- Runs after `%reset` dropped the environments. -/
   onReset : IO Unit := pure ()
+  /-- Where cells' code runs. -/
+  cellThread : Spawner := .dedicated
+  /-- Where speculation runs. -/
+  speculationThread : Spawner := .dedicated
 
 /-- A notebook with no state yet. -/
 def Notebook.new (engine : Engine.State := {}) (importer : Engine.Importer := Engine.freshImport)
-    (onReset : IO Unit := pure ()) : IO Notebook := do
+    (onReset : IO Unit := pure ()) (cellThread speculationThread : Spawner := .dedicated) :
+    IO Notebook := do
   return { engine := ← IO.mkRef engine, executionCount := ← IO.mkRef 0
            currentCancel := ← IO.mkRef none, abandonedSpeculation := ← IO.mkRef none
-           importer, onReset }
+           importer, onReset, cellThread, speculationThread }
 
 /-- Interrupts the running code, if any. -/
 def Notebook.interrupt (n : Notebook) : IO Unit := do

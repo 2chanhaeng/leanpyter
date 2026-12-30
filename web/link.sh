@@ -25,9 +25,9 @@ CFLAGS=(-O3 -DNDEBUG -I"$LEAN/include" "${ABI_FLAGS[@]}" -fPIC -fstack-clash-pro
 # Shadow stack of the runtime's main thread, the kernel's worker, which boots Lean and imports
 # modules; Lean's own threads get 8 MiB (LEAN_DEFAULT_THREAD_STACK_SIZE).
 STACK_SIZE=8MB
-# Threads that can exist at once: the task manager's workers (WORKERS in glue.c), a cell's or a
-# speculation's thread, an abandoned speculation's, and room for tasks that block. A thread cannot
-# start while the worker is blocked in a call unless its Web Worker already exists.
+# Threads that can exist at once: the task manager's workers (WORKERS in glue.c), the session's
+# threads for cells and for speculation, and room for tasks that block. A thread cannot start while
+# the worker is blocked in a call unless its Web Worker already exists.
 PTHREAD_POOL_SIZE=12
 
 log() { printf '==> [%4d s] %s\n' "$SECONDS" "$*"; }

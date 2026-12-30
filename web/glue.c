@@ -41,6 +41,18 @@ LEAN_EXPORT lean_obj_res leanpyter_web_clear_interrupt(void) {
   return lean_io_result_mk_ok(lean_box(0));
 }
 
+/*
+ * `lean::reset_heartbeat` of Lean's src/runtime/interrupt.cpp, which has C++ linkage only: resets
+ * the calling thread's count of the kernel's heartbeats, as the task manager does when a task
+ * starts.
+ */
+extern void lean_reset_kernel_heartbeats(void) __asm__("_ZN4lean15reset_heartbeatEv");
+
+LEAN_EXPORT lean_obj_res leanpyter_web_reset_kernel_heartbeats(void) {
+  lean_reset_kernel_heartbeats();
+  return lean_io_result_mk_ok(lean_box(0));
+}
+
 /* The allocator below mimalloc (`-sMALLOC=mimalloc`), which takes memory with `sbrk`. */
 extern size_t emmalloc_free_dynamic_memory(void);
 

@@ -25,5 +25,6 @@ import Leanpyter.Protocol.Uuid
 import Leanpyter.Service.Editing
 import Leanpyter.Service.Execute
 import Leanpyter.Service.Notebook
+import Leanpyter.Service.Spawner
 import Leanpyter.Version
 import Leanpyter.Zmq
