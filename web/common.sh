@@ -12,8 +12,8 @@
 #   LEANPYTER_WEB_BUILD_DIR     work directory (default: .lake/build/wasm)
 
 # This project's WebAssembly build of Lean (script/wasm/ of the fork), for lean-toolchain.
-DEFAULT_PACKAGE=https://github.com/2chanhaeng/lean4/releases/download/wasm-v4.37.1/lean-4.37.1-wasm32-fork-3977f7097946.tar.zst
-DEFAULT_PACKAGE_SHA256=770fd383bc707a7d7aa4ab6c24455ce2c2a7e13e94009d5662c8bf3e7641dd19
+DEFAULT_PACKAGE=https://github.com/2chanhaeng/lean4/releases/download/wasm-v4.37.1/lean-4.37.1-wasm32-fork-2463afe6daae.tar.zst
+DEFAULT_PACKAGE_SHA256=c35cafc5babcb0d81b6f586686cdd2b524ae330b02f82385714c089b9dfcdf7c
 ARCHIVE_SUFFIX=.tar.zst
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
